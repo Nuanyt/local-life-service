@@ -33,7 +33,7 @@ sky:
   jwt:
     # 设置jwt签名加密时使用的秘钥
     admin-secret-key: change_me_jwt_admin
-    # 设置jwt过期时间
+    # 设置jwt过期时间(毫秒值)  令牌token2小时后失效
     admin-ttl: 7200000
     # 设置前端传递过来的令牌名称
     admin-token-name: token
