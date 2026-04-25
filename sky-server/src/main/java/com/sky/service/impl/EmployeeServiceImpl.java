@@ -118,4 +118,22 @@ public class EmployeeServiceImpl implements EmployeeService {
     }
 
 
+    /**
+     * 启用禁用员工账号
+     *
+     * @param status
+     * @param id
+     */
+    public void startOrStop(Integer status, Long id) {
+        // update employee set status = ? where id = ? 静态处理
+        Employee employee = Employee.builder()//使用构造器风格编写
+                .status(status)
+                .id(id)
+                .build();
+
+        //动态处理
+        employeeMapper.update(employee);
+    }
+
+
 }

@@ -36,4 +36,11 @@ public interface EmployeeMapper {
      * @return
      */
     Page<Employee> pageQuery(EmployeePageQueryDTO employeePageQueryDTO);
+
+    /**
+     * 根据主键动态修改属性
+     * @param employee
+     */
+    //动态SQL语句别用注解写, 在Mapper映射文件里写更方便
+    void update(Employee employee);
 }

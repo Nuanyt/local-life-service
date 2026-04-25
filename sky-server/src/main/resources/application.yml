@@ -17,6 +17,7 @@ mybatis:
   #mapper配置文件
   mapper-locations: classpath:mapper/*.xml
   type-aliases-package: com.sky.entity
+  #整体扫描这个包(包括包里的所有实体),并创建别名
   configuration:
     #开启驼峰命名
     map-underscore-to-camel-case: true

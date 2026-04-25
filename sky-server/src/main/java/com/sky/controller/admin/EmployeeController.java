@@ -105,4 +105,20 @@ public class EmployeeController {
         return Result.success(pageResult);
     }
 
+
+    /**
+     * 启用禁用员工账号
+     * @param status
+     * @param id
+     * @return
+     */
+    @PostMapping("/status/{status}")//请求路径
+    @ApiOperation("启用禁用员工账号")
+    //对于查询类要返回泛型,非查询类就不需要返回了
+    //因为请求参数和这个方法参数一样就不需要再@PathVariable后面写("status")
+    public Result startOrStop(@PathVariable Integer status,Long id){
+        log.info("启用禁用员工账号：{},{}",status,id);
+        employeeService.startOrStop(status,id);//后绪步骤定义
+        return Result.success();
+    }
 }
