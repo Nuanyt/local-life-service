@@ -30,6 +30,7 @@ public class Employee implements Serializable {
 
     private String idNumber;
 
+    //设置状态
     private Integer status;
 
     //@JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
@@ -38,8 +39,10 @@ public class Employee implements Serializable {
     //@JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime updateTime;
 
+    //设置创建人
     private Long createUser;
 
+    //设置修改人
     private Long updateUser;
 
 }
