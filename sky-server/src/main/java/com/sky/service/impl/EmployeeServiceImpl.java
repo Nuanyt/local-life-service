@@ -136,4 +136,35 @@ public class EmployeeServiceImpl implements EmployeeService {
     }
 
 
+    /**
+     * 根据id查询员工
+     *
+     * @param id
+     * @return
+     */
+    public Employee getById(Long id) {
+        Employee employee = employeeMapper.getById(id);
+        //虽然后端传过来的密码是加密过的,但还可以用****掩盖传给前端,增强安全性
+        employee.setPassword("****");
+        return employee;
+    }
+
+    /**
+     * 编辑员工信息
+     *
+     * @param employeeDTO
+     */
+    public void update(EmployeeDTO employeeDTO) {
+        //通过对对象属性拷贝,将原employ类型转为employeeDTO类型
+        Employee employee = new Employee();
+        BeanUtils.copyProperties(employeeDTO, employee);
+
+        //对employee中employeeDTO没有的属性进行设置
+        employee.setUpdateTime(LocalDateTime.now());
+        employee.setUpdateUser(BaseContext.getCurrentId());
+
+        employeeMapper.update(employee);
+    }
+
+
 }

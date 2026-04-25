@@ -43,4 +43,15 @@ public interface EmployeeMapper {
      */
     //动态SQL语句别用注解写, 在Mapper映射文件里写更方便
     void update(Employee employee);
+
+
+    /**
+     * 根据id查询员工信息
+     * @param id
+     * @return
+     */
+    //简单查询直接用注解写SQL语句
+    @Select("select * from employee where id = #{id}")
+    Employee getById(Long id);
+
 }

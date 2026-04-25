@@ -118,7 +118,35 @@ public class EmployeeController {
     //因为请求参数和这个方法参数一样就不需要再@PathVariable后面写("status")
     public Result startOrStop(@PathVariable Integer status,Long id){
         log.info("启用禁用员工账号：{},{}",status,id);
-        employeeService.startOrStop(status,id);//后绪步骤定义
+        employeeService.startOrStop(status,id);
+        return Result.success();
+    }
+
+    /**
+     * 根据id查询员工信息
+     * @param id
+     * @return
+     */
+    @GetMapping("/{id}")//请求路径
+    @ApiOperation("根据id查询员工信息")
+    //查询类需要返回泛型
+    public Result<Employee> getById(@PathVariable Long id){
+        Employee employee = employeeService.getById(id);
+        return Result.success(employee);
+    }
+
+    /**
+     * 编辑员工信息
+     * @param employeeDTO
+     * @return
+     */
+    @PutMapping
+    @ApiOperation("编辑员工信息")
+    //非查询类不用返回泛型<>
+    //提交的请求参数是json格式,用@RequestBody注解 接收
+    public Result update(@RequestBody EmployeeDTO employeeDTO){
+        log.info("编辑员工信息：{}", employeeDTO);
+        employeeService.update(employeeDTO);
         return Result.success();
     }
 }
