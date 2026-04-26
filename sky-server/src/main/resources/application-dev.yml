@@ -6,3 +6,9 @@ sky:
     database: sky_take_out
     username: root
     password: change_me_db_password
+
+  alioss:
+    endpoint: oss-cn-beijing.aliyuncs.com
+    access-key-id: REDACTED_ALIYUN_ACCESS_KEY_ID
+    access-key-secret: REDACTED_ALIYUN_ACCESS_KEY_SECRET
+    bucket-name: example-bucket

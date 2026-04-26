@@ -26,6 +26,8 @@ public class AliOssUtil {
      * @param objectName
      * @return
      */
+
+    //调用方法后的返回结果为调用图片的网址
     public String upload(byte[] bytes, String objectName) {
 
         // 创建OSSClient实例。
