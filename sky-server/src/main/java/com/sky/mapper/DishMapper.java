@@ -67,4 +67,12 @@ public interface DishMapper {
      */
     @AutoFill(value = OperationType.UPDATE) //自动填充公共字段
     void update(Dish dish); //动态SQL
+
+
+    /**
+     * 动态条件查询菜品
+     * @param dish
+     * @return
+     */
+    List<Dish> list(Dish dish);
 }
