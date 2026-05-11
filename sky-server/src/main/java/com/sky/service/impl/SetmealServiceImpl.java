@@ -64,7 +64,7 @@ public class SetmealServiceImpl implements SetmealService {
     }
 
     /**
-     * 套餐分页查询
+     * 分页查询
      * @param setmealPageQueryDTO
      * @return
      */

@@ -43,7 +43,6 @@ public interface DishService {
      */
     void updateWithFlavor(DishDTO dishDTO);
 
-
     /**
      * 根据分类id查询菜品
      * @param categoryId
