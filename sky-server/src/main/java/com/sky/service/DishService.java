@@ -49,5 +49,5 @@ public interface DishService {
      * @param categoryId
      * @return
      */
-    List<Dish> list(long categoryId);
+    List<Dish> list(Long categoryId);
 }
