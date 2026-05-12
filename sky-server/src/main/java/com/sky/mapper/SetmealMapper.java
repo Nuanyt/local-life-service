@@ -17,6 +17,7 @@ public interface SetmealMapper {
 
     /**
      * 根据分类id查询套餐的数量
+     *
      * @param id
      * @return
      */
@@ -25,6 +26,7 @@ public interface SetmealMapper {
 
     /**
      * 新增套餐
+     *
      * @param setmeal
      */
     @AutoFill(OperationType.INSERT)
@@ -32,6 +34,7 @@ public interface SetmealMapper {
 
     /**
      * 分页查询
+     *
      * @param setmealPageQueryDTO
      * @return
      */
@@ -40,6 +43,7 @@ public interface SetmealMapper {
 
     /**
      * 根据id查询套餐
+     *
      * @param id
      * @return
      */
@@ -48,6 +52,7 @@ public interface SetmealMapper {
 
     /**
      * 根据id删除套餐
+     *
      * @param setmealId
      */
     @Delete("delete from setmeal where id = #{id}")
@@ -55,9 +60,12 @@ public interface SetmealMapper {
 
 
     /**
-     * 修改套餐
+     * 根据id修改套餐
+     *
      * @param setmeal
      */
-    @AutoFill(value = OperationType.UPDATE) //自动填充公共字段
-    void update(Setmeal setmeal); //动态SQL
+    @AutoFill(OperationType.UPDATE)
+    void update(Setmeal setmeal);
+
 }
+

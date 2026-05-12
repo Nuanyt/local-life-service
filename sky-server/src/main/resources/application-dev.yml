@@ -12,3 +12,9 @@ sky:
     access-key-id: REDACTED_ALIYUN_ACCESS_KEY_ID
     access-key-secret: REDACTED_ALIYUN_ACCESS_KEY_SECRET
     bucket-name: example-bucket
+
+  redis:
+    host: localhost
+    port: 6379
+    password: change_me_db_password
+    database: 10
