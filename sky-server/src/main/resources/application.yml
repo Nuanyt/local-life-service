@@ -43,7 +43,7 @@ sky:
     admin-ttl: 7200000
     # 设置前端传递过来的令牌名称
     admin-token-name: token
-    user-secret-key: itheima
+    user-secret-key: change_me_jwt_user
     user-ttl: 7200000
     user-token-name: authentication
 

@@ -41,13 +41,14 @@ public class DishServiceImpl  implements DishService {
 
     /**
      * 新增菜品和对应的口味
+     *
      * @param dishDTO
      */
     @Transactional // 事务注解,原子性,保证方法要么全成功,要么全失败
-    public void  saveWithFlavor(DishDTO dishDTO){
+    public void saveWithFlavor(DishDTO dishDTO) {
 
         Dish dish = new Dish();
-        BeanUtils.copyProperties(dishDTO,dish);//属性拷贝,前提是属性名一致
+        BeanUtils.copyProperties(dishDTO, dish);//属性拷贝,前提是属性名一致
         //向菜品表插入1条数据
         dishMapper.insert(dish);
 
@@ -55,7 +56,7 @@ public class DishServiceImpl  implements DishService {
         Long dishId = dish.getId();
 
         List<DishFlavor> flavors = dishDTO.getFlavors();
-        if (flavors!=null && flavors.size() > 0){
+        if (flavors != null && flavors.size() > 0) {
             flavors.forEach(dishflavor -> {
                 dishflavor.setDishId(dishId);
             });
@@ -79,8 +80,10 @@ public class DishServiceImpl  implements DishService {
 
     @Autowired
     private SetmealDishMapper setmealDishMapper;
+
     /**
      * 菜品批量删除
+     *
      * @param ids
      */
     @Transactional//  操作涉及多个表,事务原子性,保证全都成功或者全都失败
@@ -122,6 +125,7 @@ public class DishServiceImpl  implements DishService {
 
     /**
      * 根据id查询菜品和对应的口味数据
+     *
      * @param id
      * @return
      */
@@ -142,6 +146,7 @@ public class DishServiceImpl  implements DishService {
 
     /**
      * 根据id修改菜品基本信息和对应的口味信息
+     *
      * @param dishDTO
      */
     // 修改口味 : 业务层面是修改信息, 技术层面是先删除原来口味, 再插入新的口味信息
@@ -164,20 +169,6 @@ public class DishServiceImpl  implements DishService {
             //向口味表插入n条数据
             dishFlavorMapper.insertBatch(flavors);
         }
-    }
-
-
-    /**
-     * 根据分类id查询菜品
-     * @param categoryId
-     * @return
-     */
-    public List<Dish> list(Long categoryId) {
-        Dish dish = Dish.builder()
-                .categoryId(categoryId)
-                .status(StatusConstant.ENABLE)
-                .build();
-        return dishMapper.list(dish);
     }
 
     /**
@@ -210,6 +201,44 @@ public class DishServiceImpl  implements DishService {
                 }
             }
         }
+    }
+
+    /**
+     * 根据分类id查询菜品
+     *
+     * @param categoryId
+     * @return
+     */
+    public List<Dish> list(Long categoryId) {
+        Dish dish = Dish.builder()
+                .categoryId(categoryId)
+                .status(StatusConstant.ENABLE)
+                .build();
+        return dishMapper.list(dish);
+    }
+
+    /**
+     * 条件查询菜品和口味
+     *
+     * @param dish
+     * @return
+     */
+    public List<DishVO> listWithFlavor(Dish dish) {
+        List<Dish> dishList = dishMapper.list(dish);
+
+        List<DishVO> dishVOList = new ArrayList<>();
+
+        for (Dish d : dishList) {
+            DishVO dishVO = new DishVO();
+            BeanUtils.copyProperties(d, dishVO);
+
+            //根据菜品id查询对应的口味
+            List<DishFlavor> flavors = dishFlavorMapper.getByDishId(d.getId());
+
+            dishVO.setFlavors(flavors);
+            dishVOList.add(dishVO);
+        }
+        return dishVOList;
     }
 
 }
