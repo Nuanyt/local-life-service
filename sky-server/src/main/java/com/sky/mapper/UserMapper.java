@@ -20,4 +20,12 @@ public interface UserMapper {
      * @param user
      */
     void insert(User user);
+
+    /**
+     * 获取指定id的信息
+     * @param userId
+     * @return
+     */
+    @Select("Select * from user where id = #{id}")
+    User getById(Long userId);
 }
