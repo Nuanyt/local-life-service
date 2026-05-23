@@ -19,13 +19,11 @@ spring:
     database: ${sky.redis.database}
 
 mybatis:
-  #mapper配置文件
-  mapper-locations: classpath:mapper/*.xml
+  # 扫描所有实体类所在的包，多个包用逗号分隔
   type-aliases-package: com.sky.entity
-  #整体扫描这个包(包括包里的所有实体),并创建别名
+  mapper-locations: classpath:mapper/*.xml
   configuration:
-    #开启驼峰命名
-    map-underscore-to-camel-case: true
+    map-underscore-to-camel-case: true # 开启驼峰命名自动映射
 
 logging:
   level:
