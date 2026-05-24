@@ -1,5 +1,7 @@
 package com.sky.service.impl;
 
+import com.alibaba.druid.mock.MockConnection;
+import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONObject;
 import com.github.pagehelper.Page;
 import com.github.pagehelper.PageHelper;
@@ -19,6 +21,7 @@ import com.sky.vo.OrderPaymentVO;
 import com.sky.vo.OrderStatisticsVO;
 import com.sky.vo.OrderSubmitVO;
 import com.sky.vo.OrderVO;
+import com.sky.websocket.WebSocketServer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,7 +31,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -49,6 +54,8 @@ public class OrderServiceImpl implements OrderService {
     private UserMapper userMapper;
     @Autowired
     private WeChatPayUtil weChatPayUtil;
+    @Autowired
+    private WebSocketServer webSocketServer;
 
 
 
@@ -89,6 +96,8 @@ public class OrderServiceImpl implements OrderService {
         order.setPayStatus(Orders.UN_PAID);
         order.setOrderTime(LocalDateTime.now());
 
+
+
         //2.向订单表插入1条数据
         orderMapper.insert(order);
 
@@ -120,7 +129,6 @@ public class OrderServiceImpl implements OrderService {
 
     /**
      * 订单支付
-     *
      * @param ordersPaymentDTO
      * @return
      */
@@ -129,8 +137,15 @@ public class OrderServiceImpl implements OrderService {
         Long userId = BaseContext.getCurrentId();
         User user = userMapper.getById(userId);
 
-/*
-        //调用微信支付接口，生成预支付交易单
+        // 1. 根据订单号从数据库查询订单
+        Orders ordersDB = orderMapper.getByNumber(ordersPaymentDTO.getOrderNumber());
+
+        // 2. 校验订单是否存在
+        if (ordersDB == null) {
+            throw new OrderBusinessException("订单不存在");
+        }
+
+/*        //调用微信支付接口，生成预支付交易单
         JSONObject jsonObject = weChatPayUtil.pay(
                 ordersPaymentDTO.getOrderNumber(), //商户订单号
                 new BigDecimal(0.01), //支付金额，单位 元
@@ -142,48 +157,28 @@ public class OrderServiceImpl implements OrderService {
             throw new OrderBusinessException("该订单已支付");
         }
 */
-
-/*        OrderPaymentVO vo = jsonObject.toJavaObject(OrderPaymentVO.class);
-        vo.setPackageStr(jsonObject.getString("package"));
-
-        return vo;*/
-
-/*        JSONObject jsonObject = new JSONObject();
-        jsonObject.put("code","ORDERPAID");
-        OrderPaymentVO vo = jsonObject.toJavaObject(OrderPaymentVO.class);
-        vo.setPackageStr(jsonObject.getString("package"));
-        Integer OrderPaidStatus = Orders.PAID;//支付状态，已支付
-        Integer OrderStatus = Orders.TO_BE_CONFIRMED;  //订单状态，待接单
-        LocalDateTime check_out_time = LocalDateTime.now();//更新支付时间
-        orderMapper.updateStatus(OrderStatus, OrderPaidStatus, check_out_time, this.orders.getId());
-        return vo;*/
-
-        // 模拟支付成功（本地调试用）
         JSONObject jsonObject = new JSONObject();
         jsonObject.put("code","ORDERPAID");
-
         OrderPaymentVO vo = jsonObject.toJavaObject(OrderPaymentVO.class);
         vo.setPackageStr(jsonObject.getString("package"));
 
-        // 根据订单号查询订单
-        Orders ordersDB = orderMapper.getByNumber(ordersPaymentDTO.getOrderNumber());
-        if (ordersDB == null) {
-            throw new OrderBusinessException(MessageConstant.ORDER_NOT_FOUND);
-        }
-
-        //支付状态，已支付
-        Integer OrderPaidStatus = Orders.PAID;
-        //订单状态，待接单
-        Integer OrderStatus = Orders.TO_BE_CONFIRMED;
-        //更新支付时间
+        // 4. 更新订单状态，使用查询到的 ordersDB 对象
         LocalDateTime check_out_time = LocalDateTime.now();
+        ordersDB.setStatus(Orders.TO_BE_CONFIRMED);
+        ordersDB.setPayStatus(Orders.PAID);
+        ordersDB.setCheckoutTime(check_out_time);
+        orderMapper.update(ordersDB);
 
-        // 更新订单状态
-        orderMapper.updateStatus(OrderStatus, OrderPaidStatus, check_out_time, ordersDB.getId());
+        // 5. 其他后续操作
+        Map<String, Object> map = new HashMap<>();
+        map.put("type", 1);
+        map.put("orderId", ordersDB.getId()); // 这里用查询到的订单对象
+        map.put("orderNumber", ordersDB.getNumber());
+        map.put("content", "订单号：" + ordersDB.getNumber());
+        String json = JSON.toJSONString(map);
+        webSocketServer.sendToAllClient(json);
 
         return vo;
-
-
     }
 
     /**
@@ -205,6 +200,7 @@ public class OrderServiceImpl implements OrderService {
                 .build();
 
         orderMapper.update(orders);
+
     }
 
     /**
