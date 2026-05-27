@@ -8,7 +8,6 @@ import com.sky.vo.OrderSubmitVO;
 import com.sky.vo.OrderVO;
 
 public interface OrderService {
-
     /**
      * 用户下单
      * @param ordersSubmitDTO
@@ -53,7 +52,6 @@ public interface OrderService {
 
     /**
      * 再来一单
-     *
      * @param id
      */
     void repetition(Long id);
@@ -107,7 +105,7 @@ public interface OrderService {
     void complete(Long id);
 
     /**
-     * 用户催单
+     * 客户催单
      * @param id
      */
     void reminder(Long id);

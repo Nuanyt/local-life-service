@@ -18,6 +18,7 @@ public interface DishMapper {
 
     /**
      * 根据分类id查询菜品数量
+     *
      * @param categoryId
      * @return
      */
@@ -26,6 +27,7 @@ public interface DishMapper {
 
     /**
      * 插入菜品数据
+     *
      * @param dish
      */
     @AutoFill(value = OperationType.INSERT)
@@ -33,45 +35,40 @@ public interface DishMapper {
 
     /**
      * 菜品分页查询
+     *
      * @param dishPageQueryDTO
      * @return
      */
-    // 动态匹配SQL,直接扩展到xml映射文件编写
     Page<DishVO> pageQuery(DishPageQueryDTO dishPageQueryDTO);
 
     /**
      * 根据主键查询菜品
+     *
      * @param id
      * @return
      */
-    // 静态匹配 主键查询
     @Select("select * from dish where id = #{id}")
     Dish getById(Long id);
 
     /**
      * 根据主键删除菜品数据
+     *
      * @param id
      */
     @Delete("delete from dish where id = #{id}")
     void deleteById(Long id);
 
-
-    /**
-     * 根据菜品id集合批量删除菜品
-     * @param ids
-     */
-    void deleteByIds(List<Long> ids);
-
     /**
      * 根据id动态修改菜品数据
+     *
      * @param dish
      */
-    @AutoFill(value = OperationType.UPDATE) //自动填充公共字段
-    void update(Dish dish); //动态SQL
-
+    @AutoFill(value = OperationType.UPDATE)
+    void update(Dish dish);
 
     /**
      * 动态条件查询菜品
+     *
      * @param dish
      * @return
      */
@@ -84,7 +81,6 @@ public interface DishMapper {
      */
     @Select("select a.* from dish a left join setmeal_dish b on a.id = b.dish_id where b.setmeal_id = #{setmealId}")
     List<Dish> getBySetmealId(Long setmealId);
-
 
     /**
      * 根据条件统计菜品数量

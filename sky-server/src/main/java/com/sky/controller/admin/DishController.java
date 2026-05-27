@@ -1,6 +1,5 @@
 package com.sky.controller.admin;
 
-
 import com.sky.dto.DishDTO;
 import com.sky.dto.DishPageQueryDTO;
 import com.sky.entity.Dish;
@@ -24,20 +23,24 @@ import java.util.Set;
 @RestController
 @RequestMapping("/admin/dish")
 @Api(tags = "菜品相关接口")
-@Slf4j  //方便记录日志
+@Slf4j
 public class DishController {
 
     @Autowired
     private DishService dishService;
+    @Autowired
+    private RedisTemplate redisTemplate;
+
     /**
      * 新增菜品
+     *
      * @param dishDTO
      * @return
      */
     @PostMapping
     @ApiOperation("新增菜品")
-    public Result save(@RequestBody DishDTO dishDTO){
-        log.info("新增菜品：{}",dishDTO);
+    public Result save(@RequestBody DishDTO dishDTO) {
+        log.info("新增菜品：{}", dishDTO);
         dishService.saveWithFlavor(dishDTO);
 
         //清理缓存数据
@@ -52,9 +55,8 @@ public class DishController {
      * @param dishPageQueryDTO
      * @return
      */
-    @GetMapping("/page") // 请求路径
+    @GetMapping("/page")
     @ApiOperation("菜品分页查询")
-    //因为请求参数是Query不是json格式,不用@RequestBody注解
     public Result<PageResult> page(DishPageQueryDTO dishPageQueryDTO) {
         log.info("菜品分页查询:{}", dishPageQueryDTO);
         PageResult pageResult = dishService.pageQuery(dishPageQueryDTO);
@@ -63,15 +65,15 @@ public class DishController {
 
     /**
      * 菜品批量删除
+     *
      * @param ids
      * @return
      */
-    @DeleteMapping // 请求方式
+    @DeleteMapping
     @ApiOperation("菜品批量删除")
-    // @RequestParam:让mvc框架动态解析这个字符串,并把id提取出来,封装到ids集合中
     public Result delete(@RequestParam List<Long> ids) {
         log.info("菜品批量删除：{}", ids);
-        dishService.deleteBatch(ids);  //批量删除
+        dishService.deleteBatch(ids);
 
         //将所有的菜品缓存数据清理掉，所有以dish_开头的key
         cleanCache("dish_*");
@@ -79,9 +81,9 @@ public class DishController {
         return Result.success();
     }
 
-
     /**
      * 根据id查询菜品
+     *
      * @param id
      * @return
      */
@@ -89,12 +91,13 @@ public class DishController {
     @ApiOperation("根据id查询菜品")
     public Result<DishVO> getById(@PathVariable Long id) {
         log.info("根据id查询菜品：{}", id);
-        DishVO dishVO = dishService.getByIdWithFlavor(id);//后绪步骤实现
+        DishVO dishVO = dishService.getByIdWithFlavor(id);
         return Result.success(dishVO);
     }
 
     /**
      * 修改菜品
+     *
      * @param dishDTO
      * @return
      */
@@ -102,7 +105,25 @@ public class DishController {
     @ApiOperation("修改菜品")
     public Result update(@RequestBody DishDTO dishDTO) {
         log.info("修改菜品：{}", dishDTO);
-        dishService.updateWithFlavor(dishDTO); //修改菜品和关联的口味信息
+        dishService.updateWithFlavor(dishDTO);
+
+        //将所有的菜品缓存数据清理掉，所有以dish_开头的key
+        cleanCache("dish_*");
+
+        return Result.success();
+    }
+
+    /**
+     * 菜品起售停售
+     *
+     * @param status
+     * @param id
+     * @return
+     */
+    @PostMapping("/status/{status}")
+    @ApiOperation("菜品起售停售")
+    public Result<String> startOrStop(@PathVariable Integer status, Long id) {
+        dishService.startOrStop(status, id);
 
         //将所有的菜品缓存数据清理掉，所有以dish_开头的key
         cleanCache("dish_*");
@@ -112,35 +133,17 @@ public class DishController {
 
     /**
      * 根据分类id查询菜品
+     *
      * @param categoryId
      * @return
      */
     @GetMapping("/list")
     @ApiOperation("根据分类id查询菜品")
-    public Result<List<Dish>> list(Long categoryId){
+    public Result<List<Dish>> list(Long categoryId) {
         List<Dish> list = dishService.list(categoryId);
         return Result.success(list);
     }
 
-    /**
-     * 菜品起售停售
-     * @param status
-     * @param id
-     * @return
-     */
-    @PostMapping("/status/{status}")
-    @ApiOperation("菜品起售停售")
-    public Result<String> startOrStop(@PathVariable Integer status, Long id){
-        dishService.startOrStop(status,id);
-
-        //将所有的菜品缓存数据清理掉，所有以dish_开头的key
-        cleanCache("dish_*");
-
-        return Result.success();
-    }
-
-    @Autowired
-    private RedisTemplate redisTemplate;
     /**
      * 清理缓存数据
      * @param pattern

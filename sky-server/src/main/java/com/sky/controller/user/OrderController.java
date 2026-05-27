@@ -14,13 +14,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
-/**
- * 订单
- */
 @RestController("userOrderController")
 @RequestMapping("/user/order")
+@Api(tags = "用户端订单相关接口")
 @Slf4j
-@Api(tags = "C端-订单接口")
 public class OrderController {
 
     @Autowired
@@ -28,14 +25,13 @@ public class OrderController {
 
     /**
      * 用户下单
-     *
      * @param ordersSubmitDTO
      * @return
      */
     @PostMapping("/submit")
     @ApiOperation("用户下单")
-    public Result<OrderSubmitVO> submit(@RequestBody OrdersSubmitDTO ordersSubmitDTO) {
-        log.info("用户下单：{}", ordersSubmitDTO);
+    public Result<OrderSubmitVO> submit(@RequestBody OrdersSubmitDTO ordersSubmitDTO){
+        log.info("用户下单，参数为：{}",ordersSubmitDTO);
         OrderSubmitVO orderSubmitVO = orderService.submitOrder(ordersSubmitDTO);
         return Result.success(orderSubmitVO);
     }
@@ -109,16 +105,14 @@ public class OrderController {
     }
 
     /**
-     * 用户催单
-     *
+     * 客户催单
      * @param id
      * @return
      */
     @GetMapping("/reminder/{id}")
-    @ApiOperation("用户催单")
-    public Result reminder(@PathVariable("id") Long id) {
+    @ApiOperation("客户催单")
+    public Result reminder(@PathVariable("id") Long id){
         orderService.reminder(id);
         return Result.success();
     }
-
 }

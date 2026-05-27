@@ -19,11 +19,12 @@ spring:
     database: ${sky.redis.database}
 
 mybatis:
-  # 扫描所有实体类所在的包，多个包用逗号分隔
-  type-aliases-package: com.sky.entity
+  #mapper配置文件
   mapper-locations: classpath:mapper/*.xml
+  type-aliases-package: com.sky.entity
   configuration:
-    map-underscore-to-camel-case: true # 开启驼峰命名自动映射
+    #开启驼峰命名
+    map-underscore-to-camel-case: true
 
 logging:
   level:
@@ -58,12 +59,15 @@ sky:
     appid: ${sky.wechat.appit}
     secret: ${sky.wechat.secret}
     mchid: ${sky.wechat.mchid}
-    mchSerialNo: ${sky.wechat.mchid}
+    mchSerialNo: ${sky.wechat.mchSerialNo}
     privateKeyFilePath: ${sky.wechat.privateKeyFilePath}
     apiV3Key: ${sky.wechat.apiV3Key}
     weChatPayCertFilePath: ${sky.wechat.weChatPayCertFilePath}
     notifyUrl: ${sky.wechat.notifyUrl}
     refundNotifyUrl: ${sky.wechat.refundNotifyUrl}
-
+  shop:
+    address: 北京市海淀区上地十街10号
+  baidu:
+    ak: your-ak
 
 
