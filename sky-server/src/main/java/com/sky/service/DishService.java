@@ -64,6 +64,14 @@ public interface DishService {
     List<Dish> list(Long categoryId);
 
     /**
+     * 根据分类id查询起售中的菜品及其口味，优先读取Redis缓存
+     *
+     * @param categoryId
+     * @return
+     */
+    List<DishVO> listWithCache(Long categoryId);
+
+    /**
      * 条件查询菜品和口味
      * @param dish
      * @return
