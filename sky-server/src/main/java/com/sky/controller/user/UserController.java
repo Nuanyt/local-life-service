@@ -48,6 +48,9 @@ public class UserController {
         claims.put(JwtClaimsConstant.USER_ID,user.getId());
         String token = JwtUtil.createJWT(jwtProperties.getUserSecretKey(), jwtProperties.getUserTtl(), claims);
 
+        //登录会话写入Redis，供拦截器读取与续期；当前返回给前端的仍是jwt，前端无需改动
+        userService.saveSession(token, user);
+
         UserLoginVO userLoginVO = UserLoginVO.builder()
                 .id(user.getId())
                 .openid(user.getOpenid())

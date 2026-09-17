@@ -4,6 +4,7 @@ import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONObject;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.sky.constant.MessageConstant;
+import com.sky.constant.RedisConstant;
 import com.sky.dto.UserLoginDTO;
 import com.sky.entity.User;
 import com.sky.exception.LoginFailedException;
@@ -13,6 +14,7 @@ import com.sky.service.UserService;
 import com.sky.utils.HttpClientUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -30,6 +32,8 @@ public class UserServiceImpl implements UserService {
     private WeChatProperties weChatProperties;
     @Autowired
     private UserMapper userMapper;
+    @Autowired
+    private RedisTemplate<String, Object> redisTemplate;
 
     /**
      * 微信登录
@@ -58,6 +62,31 @@ public class UserServiceImpl implements UserService {
 
         //返回这个用户对象
         return user;
+    }
+
+    /**
+     * 把登录成功的用户会话写入 Redis
+     * <p>
+     * 会话用 Hash 保存：字段少、可以单独读写，比把整个对象序列化成一个字符串更直观；
+     * 同时给整个 Key 设置过期时间，用户长时间不操作则会话自动失效
+     *
+     * @param token 登录令牌，同时作为会话 Key 的一部分
+     * @param user  登录成功的用户
+     */
+    @Override
+    public void saveSession(String token, User user) {
+        String key = RedisConstant.LOGIN_TOKEN_PREFIX + token;
+
+        Map<String, Object> session = new HashMap<>();
+        session.put(RedisConstant.LOGIN_FIELD_ID, user.getId());
+        session.put(RedisConstant.LOGIN_FIELD_OPENID, user.getOpenid());
+        //新注册的用户昵称和头像为空，统一存空串，避免取出来是 null 还要额外判空
+        session.put(RedisConstant.LOGIN_FIELD_NAME, user.getName() == null ? "" : user.getName());
+        session.put(RedisConstant.LOGIN_FIELD_AVATAR, user.getAvatar() == null ? "" : user.getAvatar());
+
+        redisTemplate.opsForHash().putAll(key, session);
+        redisTemplate.expire(key, RedisConstant.LOGIN_TOKEN_TTL);
+        log.info("用户{}的登录会话已写入Redis，Key：{}", user.getId(), key);
     }
 
     /**

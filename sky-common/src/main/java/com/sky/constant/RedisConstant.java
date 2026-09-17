@@ -69,6 +69,43 @@ public class RedisConstant {
      */
     public static final String ID_WORKER_KEY_PREFIX = "id:seq:";
 
+    /* ==================== 登录会话 ==================== */
+
+    /**
+     * 登录会话 Key 前缀，完整 Key 形如 login:token:xxx
+     * <p>
+     * 会话 Key 直接用请求头里携带的那串令牌拼成，这样拦截器拿到请求头就能定位会话，
+     * 不需要再解析令牌本身，令牌自身过期后会话仍然可以续期
+     */
+    public static final String LOGIN_TOKEN_PREFIX = "login:token:";
+
+    /**
+     * 会话中保存的用户 id 字段名，拦截器从这里取值写入 BaseContext
+     */
+    public static final String LOGIN_FIELD_ID = "id";
+
+    /**
+     * 会话中保存的微信 openid 字段名
+     */
+    public static final String LOGIN_FIELD_OPENID = "openid";
+
+    /**
+     * 会话中保存的用户昵称字段名
+     */
+    public static final String LOGIN_FIELD_NAME = "name";
+
+    /**
+     * 会话中保存的用户头像字段名
+     */
+    public static final String LOGIN_FIELD_AVATAR = "avatar";
+
+    /**
+     * 登录会话过期时间
+     * <p>
+     * 用户持续操作时由拦截器不断刷新；超过这个时间没有任何请求，会话自动失效
+     */
+    public static final Duration LOGIN_TOKEN_TTL = Duration.ofMinutes(30);
+
     /* ==================== 过期时间 ==================== */
 
     /**
