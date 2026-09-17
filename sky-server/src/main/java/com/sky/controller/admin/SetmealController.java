@@ -1,21 +1,19 @@
 package com.sky.controller.admin;
 
-import com.sky.constant.RedisConstant;
 import com.sky.dto.SetmealDTO;
 import com.sky.dto.SetmealPageQueryDTO;
 import com.sky.result.PageResult;
 import com.sky.result.Result;
+import com.sky.service.CacheService;
 import com.sky.service.SetmealService;
 import com.sky.vo.SetmealVO;
 import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Set;
 
 /**
  * 套餐管理
@@ -29,7 +27,7 @@ public class SetmealController {
     @Autowired
     private SetmealService setmealService;
     @Autowired
-    private RedisTemplate<String, Object> redisTemplate;
+    private CacheService cacheService;
 
     /**
      * 新增套餐
@@ -42,7 +40,7 @@ public class SetmealController {
         setmealService.saveWithDish(setmealDTO);
 
         //新增套餐会影响对应分类的C端列表，清理套餐缓存
-        cleanCache(RedisConstant.SETMEAL_CACHE_PATTERN);
+        cacheService.cleanSetmealCache();
 
         return Result.success();
     }
@@ -69,7 +67,7 @@ public class SetmealController {
     public Result delete(@RequestParam List<Long> ids){
         setmealService.deleteBatch(ids);
 
-        cleanCache(RedisConstant.SETMEAL_CACHE_PATTERN);
+        cacheService.cleanSetmealCache();
 
         return Result.success();
     }
@@ -98,7 +96,7 @@ public class SetmealController {
     public Result update(@RequestBody SetmealDTO setmealDTO) {
         setmealService.update(setmealDTO);
 
-        cleanCache(RedisConstant.SETMEAL_CACHE_PATTERN);
+        cacheService.cleanSetmealCache();
 
         return Result.success();
     }
@@ -117,17 +115,8 @@ public class SetmealController {
     ) {
         setmealService.startOrStop(status, id);
 
-        cleanCache(RedisConstant.SETMEAL_CACHE_PATTERN);
+        cacheService.cleanSetmealCache();
 
         return Result.success();
-    }
-
-    /**
-     * 清理缓存数据
-     * @param pattern
-     */
-    private void cleanCache(String pattern){
-        Set<String> keys = redisTemplate.keys(pattern);
-        redisTemplate.delete(keys);
     }
 }

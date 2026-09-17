@@ -1,20 +1,18 @@
 package com.sky.controller.admin;
 
-import com.sky.constant.RedisConstant;
 import com.sky.dto.CategoryDTO;
 import com.sky.dto.CategoryPageQueryDTO;
 import com.sky.entity.Category;
 import com.sky.result.PageResult;
 import com.sky.result.Result;
+import com.sky.service.CacheService;
 import com.sky.service.CategoryService;
 import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
-import java.util.Set;
 
 /**
  * 分类管理
@@ -28,7 +26,7 @@ public class CategoryController {
     @Autowired
     private CategoryService categoryService;
     @Autowired
-    private RedisTemplate<String, Object> redisTemplate;
+    private CacheService cacheService;
 
     /**
      * 新增分类
@@ -41,8 +39,8 @@ public class CategoryController {
         log.info("新增分类：{}", categoryDTO);
         categoryService.save(categoryDTO);
 
-        //分类的增删改都会影响C端的分类列表，清理分类缓存
-        cleanCache(RedisConstant.CATEGORY_CACHE_PATTERN);
+        //C端分类列表只查启用中的分类，分类的增删改都会影响它，清理分类缓存
+        cacheService.cleanCategoryCache();
 
         return Result.success();
     }
@@ -71,7 +69,7 @@ public class CategoryController {
         log.info("删除分类：{}", id);
         categoryService.deleteById(id);
 
-        cleanCache(RedisConstant.CATEGORY_CACHE_PATTERN);
+        cacheService.cleanCategoryCache();
 
         return Result.success();
     }
@@ -86,7 +84,7 @@ public class CategoryController {
     public Result<String> update(@RequestBody CategoryDTO categoryDTO){
         categoryService.update(categoryDTO);
 
-        cleanCache(RedisConstant.CATEGORY_CACHE_PATTERN);
+        cacheService.cleanCategoryCache();
 
         return Result.success();
     }
@@ -102,7 +100,7 @@ public class CategoryController {
     public Result<String> startOrStop(@PathVariable("status") Integer status, Long id){
         categoryService.startOrStop(status,id);
 
-        cleanCache(RedisConstant.CATEGORY_CACHE_PATTERN);
+        cacheService.cleanCategoryCache();
 
         return Result.success();
     }
@@ -117,14 +115,5 @@ public class CategoryController {
     public Result<List<Category>> list(Integer type){
         List<Category> list = categoryService.list(type);
         return Result.success(list);
-    }
-
-    /**
-     * 清理缓存数据
-     * @param pattern
-     */
-    private void cleanCache(String pattern){
-        Set<String> keys = redisTemplate.keys(pattern);
-        redisTemplate.delete(keys);
     }
 }
