@@ -1,5 +1,7 @@
 package com.sky.controller.admin;
 
+import com.sky.constant.RedisConstant;
+import com.sky.constant.StatusConstant;
 import com.sky.result.Result;
 import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
@@ -14,10 +16,8 @@ import org.springframework.web.bind.annotation.*;
 @Slf4j
 public class ShopController {
 
-    public static final String KEY = "SHOP_STATUS";
-
     @Autowired
-    private RedisTemplate redisTemplate;
+    private RedisTemplate<String, Object> redisTemplate;
 
     /**
      * 设置店铺的营业状态
@@ -27,8 +27,8 @@ public class ShopController {
     @PutMapping("/{status}")
     @ApiOperation("设置店铺的营业状态")
     public Result setStatus(@PathVariable Integer status){
-        log.info("设置店铺的营业状态为：{}",status == 1 ? "营业中" : "打烊中");
-        redisTemplate.opsForValue().set(KEY,status);
+        log.info("设置店铺的营业状态为：{}",StatusConstant.ENABLE.equals(status) ? "营业中" : "打烊中");
+        redisTemplate.opsForValue().set(RedisConstant.SHOP_STATUS_KEY,status);
         return Result.success();
     }
 
@@ -39,8 +39,13 @@ public class ShopController {
     @GetMapping("/status")
     @ApiOperation("获取店铺的营业状态")
     public Result<Integer> getStatus(){
-        Integer status = (Integer) redisTemplate.opsForValue().get(KEY);
-        log.info("获取到店铺的营业状态为：{}",status == 1 ? "营业中" : "打烊中");
+        Integer status = (Integer) redisTemplate.opsForValue().get(RedisConstant.SHOP_STATUS_KEY);
+        if (status == null) {
+            //营业状态Key尚未初始化（例如Redis被清空后的首次查询），按打烊处理
+            log.info("店铺营业状态未初始化，返回默认状态：打烊中");
+            return Result.success(StatusConstant.DISABLE);
+        }
+        log.info("获取到店铺的营业状态为：{}",StatusConstant.ENABLE.equals(status) ? "营业中" : "打烊中");
         return Result.success(status);
     }
 }

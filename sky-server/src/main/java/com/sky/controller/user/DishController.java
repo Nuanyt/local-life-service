@@ -1,5 +1,6 @@
 package com.sky.controller.user;
 
+import com.sky.constant.RedisConstant;
 import com.sky.constant.StatusConstant;
 import com.sky.entity.Dish;
 import com.sky.result.Result;
@@ -24,7 +25,7 @@ public class DishController {
     private DishService dishService;
 
     @Autowired
-    private RedisTemplate redisTemplate;
+    private RedisTemplate<String, Object> redisTemplate;
     /**
      * 根据分类id查询菜品
      *
@@ -35,8 +36,8 @@ public class DishController {
     @ApiOperation("根据分类id查询菜品")
     public Result<List<DishVO>> list(Long categoryId) {
 
-        //构造redis中的key，规则：dish_分类id
-        String key = "dish_" + categoryId;
+        //构造redis中的key，规则：dish:cache:分类id
+        String key = RedisConstant.DISH_CACHE_PREFIX + categoryId;
 
         //查询redis中是否存在菜品数据
         List<DishVO> list = (List<DishVO>) redisTemplate.opsForValue().get(key);
@@ -49,10 +50,10 @@ public class DishController {
         dish.setCategoryId(categoryId);
         dish.setStatus(StatusConstant.ENABLE);//查询起售中的菜品
 
-        //如果不存在，查询数据库，将查询到的数据放入redis中
+        //如果不存在，查询数据库，将查询到的数据放入redis中，并设置过期时间
         list = dishService.listWithFlavor(dish);
 
-        redisTemplate.opsForValue().set(key, list);
+        redisTemplate.opsForValue().set(key, list, RedisConstant.DISH_CACHE_TTL);
 
         return Result.success(list);
     }
