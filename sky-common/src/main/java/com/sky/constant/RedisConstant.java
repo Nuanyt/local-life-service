@@ -95,4 +95,12 @@ public class RedisConstant {
      * 超过这个时间还没成功，就降级为直接查库，保证接口不会一直卡住
      */
     public static final long CACHE_LOCK_WAIT_MILLIS = 1000L;
+
+    /**
+     * 缓存过期时间的随机抖动上限（分钟）
+     * <p>
+     * 在基础过期时间上再叠加一个 1~N 分钟的随机值，让同一批写入的缓存 Key 不在同一时刻失效，
+     * 避免它们集体失效时大量请求同时打到数据库（缓存雪崩）
+     */
+    public static final int CACHE_TTL_RANDOM_MINUTES = 10;
 }

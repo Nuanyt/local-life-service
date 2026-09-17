@@ -26,9 +26,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 
 @Service
@@ -252,6 +254,10 @@ public class DishServiceImpl implements DishService {
      */
     @Override
     public List<DishVO> listWithCache(Long categoryId) {
+        //在基础过期时间上叠加一个随机分钟数，让同一批缓存 Key 不在同一时刻失效，避免缓存雪崩
+        Duration ttl = RedisConstant.DISH_CACHE_TTL.plusMinutes(
+                ThreadLocalRandom.current().nextLong(1, RedisConstant.CACHE_TTL_RANDOM_MINUTES + 1));
+
         //缓存未命中时回源数据库：查询该分类下起售中的菜品及其口味
         //CacheClient 会在数据库返回空结果时写入空值缓存，避免不存在的分类反复打库
         List<DishVO> dishVOList = cacheClient.queryWithPassThrough(
@@ -261,7 +267,7 @@ public class DishServiceImpl implements DishService {
                         .categoryId(id)
                         .status(StatusConstant.ENABLE)//查询起售中的菜品
                         .build()),
-                RedisConstant.DISH_CACHE_TTL);
+                ttl);
         log.info("查询分类{}的起售菜品，共{}条", categoryId, dishVOList == null ? 0 : dishVOList.size());
         return dishVOList;
     }
