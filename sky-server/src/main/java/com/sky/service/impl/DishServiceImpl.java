@@ -18,11 +18,11 @@ import com.sky.mapper.SetmealDishMapper;
 import com.sky.mapper.SetmealMapper;
 import com.sky.result.PageResult;
 import com.sky.service.DishService;
+import com.sky.utils.CacheClient;
 import com.sky.vo.DishVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,7 +44,7 @@ public class DishServiceImpl implements DishService {
     @Autowired
     private SetmealMapper setmealMapper;
     @Autowired
-    private RedisTemplate<String, Object> redisTemplate;
+    private CacheClient cacheClient;
 
     /**
      * 新增菜品和对应的口味
@@ -252,27 +252,17 @@ public class DishServiceImpl implements DishService {
      */
     @Override
     public List<DishVO> listWithCache(Long categoryId) {
-        //构造redis中的key，规则：dish:cache:分类id
-        String key = RedisConstant.DISH_CACHE_PREFIX + categoryId;
-
-        //查询redis中是否存在菜品数据
-        List<DishVO> dishVOList = (List<DishVO>) redisTemplate.opsForValue().get(key);
-        if (dishVOList != null && dishVOList.size() > 0) {
-            //如果存在，直接返回，无须查询数据库
-            log.info("菜品缓存命中，key：{}", key);
-            return dishVOList;
-        }
-
-        Dish dish = Dish.builder()
-                .categoryId(categoryId)
-                .status(StatusConstant.ENABLE)//查询起售中的菜品
-                .build();
-
-        //如果不存在，查询数据库，将查询到的数据放入redis中，并设置过期时间
-        dishVOList = listWithFlavor(dish);
-        redisTemplate.opsForValue().set(key, dishVOList, RedisConstant.DISH_CACHE_TTL);
-        log.info("菜品缓存未命中，已回源数据库并写入缓存，key：{}，数量：{}", key, dishVOList.size());
-
+        //缓存未命中时回源数据库：查询该分类下起售中的菜品及其口味
+        //CacheClient 会在数据库返回空结果时写入空值缓存，避免不存在的分类反复打库
+        List<DishVO> dishVOList = cacheClient.queryWithPassThrough(
+                RedisConstant.DISH_CACHE_PREFIX,
+                categoryId,
+                id -> listWithFlavor(Dish.builder()
+                        .categoryId(id)
+                        .status(StatusConstant.ENABLE)//查询起售中的菜品
+                        .build()),
+                RedisConstant.DISH_CACHE_TTL);
+        log.info("查询分类{}的起售菜品，共{}条", categoryId, dishVOList == null ? 0 : dishVOList.size());
         return dishVOList;
     }
 }

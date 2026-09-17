@@ -4,11 +4,13 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.jsontype.impl.LaissezFaireSubTypeValidator;
 import com.sky.json.JacksonObjectMapper;
+import com.sky.utils.CacheClient;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer;
 import org.springframework.data.redis.serializer.StringRedisSerializer;
 
@@ -46,6 +48,19 @@ public class RedisConfiguration {
 
         redisTemplate.afterPropertiesSet();
         return redisTemplate;
+    }
+
+    /**
+     * 缓存工具类，封装缓存穿透与缓存击穿的通用防护逻辑
+     * <p>
+     * 依赖两个模板：redisTemplate 读写业务缓存（Jackson 序列化），
+     * stringRedisTemplate 读写互斥锁（纯字符串，便于用 Lua 脚本比对持有者）
+     */
+    @Bean
+    public CacheClient cacheClient(RedisTemplate<String, Object> redisTemplate,
+                                   StringRedisTemplate stringRedisTemplate) {
+        log.info("开始创建缓存工具类对象...");
+        return new CacheClient(redisTemplate, stringRedisTemplate);
     }
 
     /**

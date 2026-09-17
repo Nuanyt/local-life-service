@@ -34,6 +34,13 @@ public class RedisConstant {
      */
     public static final String SHOP_STATUS_KEY = "shop:status";
 
+    /* ==================== 互斥锁 ==================== */
+
+    /**
+     * 缓存重建互斥锁的 Key 前缀，完整 Key 形如 lock:dish:cache:1
+     */
+    public static final String CACHE_LOCK_PREFIX = "lock:";
+
     /* ==================== 批量清理通配符 ==================== */
 
     /**
@@ -67,4 +74,25 @@ public class RedisConstant {
      * 分类缓存基础过期时间
      */
     public static final Duration CATEGORY_CACHE_TTL = Duration.ofMinutes(60);
+
+    /**
+     * 空值缓存过期时间（防缓存穿透）
+     * <p>
+     * 数据库中没有对应数据时，往缓存写一个空值标记，短时间内不再重复打库。
+     * 时间故意取得比正常缓存短，避免库中新增数据后长时间查不到
+     */
+    public static final Duration CACHE_NULL_TTL = Duration.ofMinutes(2);
+
+    /**
+     * 缓存重建互斥锁的过期时间，防止持锁线程宕机后锁一直不释放
+     */
+    public static final Duration CACHE_LOCK_TTL = Duration.ofSeconds(10);
+
+    /**
+     * 抢缓存重建锁的等待超时时间（毫秒）
+     * <p>
+     * 抢不到锁说明已有线程在重建缓存，等待期间不断重试抢锁并顺便看缓存是否已经可用；
+     * 超过这个时间还没成功，就降级为直接查库，保证接口不会一直卡住
+     */
+    public static final long CACHE_LOCK_WAIT_MILLIS = 1000L;
 }
