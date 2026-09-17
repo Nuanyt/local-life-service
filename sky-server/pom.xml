@@ -51,10 +51,10 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- 使用 MyBatis-Plus 启动器替换原生 mybatis-spring-boot-starter，二者不可共存 -->
         <dependency>
-            <groupId>org.mybatis.spring.boot</groupId>
-            <artifactId>mybatis-spring-boot-starter</artifactId>
-            <version>2.2.0</version>
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus-boot-starter</artifactId>
         </dependency>
 
         <dependency>

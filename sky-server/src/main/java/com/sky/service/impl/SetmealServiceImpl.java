@@ -1,5 +1,6 @@
 package com.sky.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.github.pagehelper.Page;
 import com.github.pagehelper.PageHelper;
 import com.sky.constant.MessageConstant;
@@ -85,7 +86,7 @@ public class SetmealServiceImpl implements SetmealService {
     @Transactional
     public void deleteBatch(List<Long> ids) {
         ids.forEach(id -> {
-            Setmeal setmeal = setmealMapper.getById(id);
+            Setmeal setmeal = setmealMapper.selectById(id);
             if(StatusConstant.ENABLE == setmeal.getStatus()){
                 //起售中的套餐不能删除
                 throw new DeletionNotAllowedException(MessageConstant.SETMEAL_ON_SALE);
@@ -96,7 +97,7 @@ public class SetmealServiceImpl implements SetmealService {
             //删除套餐表中的数据
             setmealMapper.deleteById(setmealId);
             //删除套餐菜品关系表中的数据
-            setmealDishMapper.deleteBySetmealId(setmealId);
+            setmealDishMapper.delete(new LambdaQueryWrapper<SetmealDish>().eq(SetmealDish::getSetmealId, setmealId));
         });
     }
 
@@ -107,8 +108,9 @@ public class SetmealServiceImpl implements SetmealService {
      * @return
      */
     public SetmealVO getByIdWithDish(Long id) {
-        Setmeal setmeal = setmealMapper.getById(id);
-        List<SetmealDish> setmealDishes = setmealDishMapper.getBySetmealId(id);
+        Setmeal setmeal = setmealMapper.selectById(id);
+        List<SetmealDish> setmealDishes = setmealDishMapper.selectList(
+                new LambdaQueryWrapper<SetmealDish>().eq(SetmealDish::getSetmealId, id));
 
         SetmealVO setmealVO = new SetmealVO();
         BeanUtils.copyProperties(setmeal, setmealVO);
@@ -128,13 +130,13 @@ public class SetmealServiceImpl implements SetmealService {
         BeanUtils.copyProperties(setmealDTO, setmeal);
 
         //1、修改套餐表，执行update
-        setmealMapper.update(setmeal);
+        setmealMapper.updateById(setmeal);
 
         //套餐id
         Long setmealId = setmealDTO.getId();
 
         //2、删除套餐和菜品的关联关系，操作setmeal_dish表，执行delete
-        setmealDishMapper.deleteBySetmealId(setmealId);
+        setmealDishMapper.delete(new LambdaQueryWrapper<SetmealDish>().eq(SetmealDish::getSetmealId, setmealId));
 
         List<SetmealDish> setmealDishes = setmealDTO.getSetmealDishes();
         setmealDishes.forEach(setmealDish -> {
@@ -167,7 +169,7 @@ public class SetmealServiceImpl implements SetmealService {
                 .id(id)
                 .status(status)
                 .build();
-        setmealMapper.update(setmeal);
+        setmealMapper.updateById(setmeal);
     }
 
     /**

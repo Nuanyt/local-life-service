@@ -132,7 +132,7 @@ public class EmployeeServiceImpl implements EmployeeService {
                 .build();
 
         //动态处理
-        employeeMapper.update(employee);
+        employeeMapper.updateById(employee);
     }
 
 
@@ -143,7 +143,7 @@ public class EmployeeServiceImpl implements EmployeeService {
      * @return
      */
     public Employee getById(Long id) {
-        Employee employee = employeeMapper.getById(id);
+        Employee employee = employeeMapper.selectById(id);
         //虽然后端传过来的密码是加密过的,但还可以用****掩盖传给前端,增强安全性
         employee.setPassword("****");
         return employee;
@@ -163,7 +163,7 @@ public class EmployeeServiceImpl implements EmployeeService {
 //        employee.setUpdateTime(LocalDateTime.now());
 //        employee.setUpdateUser(BaseContext.getCurrentId());
 
-        employeeMapper.update(employee);
+        employeeMapper.updateById(employee);
     }
 
 

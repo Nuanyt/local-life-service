@@ -13,6 +13,11 @@ sky:
     access-key-secret: REDACTED_ALIYUN_ACCESS_KEY_SECRET
     bucket-name: example-bucket
 
+  # 本地文件存储：图片保存到本机磁盘，通过 /uploads/** 静态资源映射对外访问
+  local-file:
+    base-dir: D:/Program Code/waimai/sky-take-out/uploads
+    url-prefix: http://localhost:8080/uploads/
+
   redis:
     host: localhost
     port: 6379

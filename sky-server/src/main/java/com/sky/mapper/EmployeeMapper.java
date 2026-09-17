@@ -1,16 +1,14 @@
 package com.sky.mapper;
 
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.github.pagehelper.Page;
-import com.sky.annotation.AutoFill;
 import com.sky.dto.EmployeePageQueryDTO;
 import com.sky.entity.Employee;
-import com.sky.enumeration.OperationType;
-import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Select;
 
 @Mapper
-public interface EmployeeMapper {
+public interface EmployeeMapper extends BaseMapper<Employee> {
 
     /**
      * 根据用户名查询员工
@@ -21,41 +19,10 @@ public interface EmployeeMapper {
     Employee getByUsername(String username);
 
     /**
-     * 插入员工数据
-     * @param employee
-     */
-    @Insert("insert into sky_take_out.employee (name, username, password, phone, sex, id_number, " +
-            "create_time, update_time, create_user, update_user,status) " +
-            "values" +
-            "(#{name},#{username},#{password},#{phone},#{sex},#{idNumber},#{createTime},#{updateTime}," +
-            "#{createUser},#{updateUser},#{status})")
-    @AutoFill(value = OperationType.INSERT)
-    void insert(Employee employee);
-
-
-    /**
      * 分页查询
      * @param employeePageQueryDTO
      * @return
      */
     Page<Employee> pageQuery(EmployeePageQueryDTO employeePageQueryDTO);
-
-    /**
-     * 根据主键动态修改属性
-     * @param employee
-     */
-    //动态SQL语句别用注解写, 在Mapper映射文件里写更方便
-    @AutoFill(value = OperationType.UPDATE)
-    void update(Employee employee);
-
-
-    /**
-     * 根据id查询员工信息
-     * @param id
-     * @return
-     */
-    //简单查询直接用注解写SQL语句
-    @Select("select * from employee where id = #{id}")
-    Employee getById(Long id);
 
 }

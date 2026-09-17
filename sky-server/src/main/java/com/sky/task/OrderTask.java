@@ -1,5 +1,6 @@
 package com.sky.task;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.sky.entity.Orders;
 import com.sky.mapper.OrderMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -32,13 +33,15 @@ public class OrderTask {
         LocalDateTime time = LocalDateTime.now().plusMinutes(-15);
 
         // select * from orders where status = 1 and order_time < 当前时间-15分钟
-        List<Orders> ordersList = orderMapper.getByStatusAndOrdertimeLT(Orders.PENDING_PAYMENT, time);
+        List<Orders> ordersList = orderMapper.selectList(new LambdaQueryWrapper<Orders>()
+                .eq(Orders::getStatus, Orders.PENDING_PAYMENT)
+                .lt(Orders::getOrderTime, time));
         if(ordersList != null && ordersList.size() > 0){
             ordersList.forEach(order -> {
                 order.setStatus(Orders.CANCELLED);
                 order.setCancelReason("支付超时，自动取消");
                 order.setCancelTime(LocalDateTime.now());
-                orderMapper.update(order);
+                orderMapper.updateById(order);
             });
         }
     }
@@ -51,12 +54,14 @@ public class OrderTask {
         log.info("处理派送中订单：{}", new Date());
         // select * from orders where status = 4 and order_time < 当前时间-1小时
         LocalDateTime time = LocalDateTime.now().plusMinutes(-60);
-        List<Orders> ordersList = orderMapper.getByStatusAndOrdertimeLT(Orders.DELIVERY_IN_PROGRESS, time);
+        List<Orders> ordersList = orderMapper.selectList(new LambdaQueryWrapper<Orders>()
+                .eq(Orders::getStatus, Orders.DELIVERY_IN_PROGRESS)
+                .lt(Orders::getOrderTime, time));
 
         if(ordersList != null && ordersList.size() > 0){
             ordersList.forEach(order -> {
                 order.setStatus(Orders.COMPLETED);
-                orderMapper.update(order);
+                orderMapper.updateById(order);
             });
         }
     }

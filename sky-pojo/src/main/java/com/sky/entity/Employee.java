@@ -1,5 +1,10 @@
 package com.sky.entity;
 
+import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -13,10 +18,12 @@ import java.time.LocalDateTime;
 @Builder//构建器
 @NoArgsConstructor
 @AllArgsConstructor
+@TableName("employee")
 public class Employee implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
+    @TableId(type = IdType.AUTO)
     private Long id;
 
     private String username;
@@ -35,15 +42,19 @@ public class Employee implements Serializable {
     private Integer status;
 
     //@JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;
 
     //@JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    @TableField(fill = FieldFill.INSERT_UPDATE)
     private LocalDateTime updateTime;
 
     //设置创建人
+    @TableField(fill = FieldFill.INSERT)
     private Long createUser;
 
     //设置修改人
+    @TableField(fill = FieldFill.INSERT_UPDATE)
     private Long updateUser;
 
 }

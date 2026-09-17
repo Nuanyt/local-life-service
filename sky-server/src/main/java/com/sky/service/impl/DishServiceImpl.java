@@ -1,5 +1,6 @@
 package com.sky.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.github.pagehelper.Page;
 import com.github.pagehelper.PageHelper;
 import com.sky.constant.MessageConstant;
@@ -88,7 +89,7 @@ public class DishServiceImpl implements DishService {
     public void deleteBatch(List<Long> ids) {
         //判断当前菜品是否能够删除---是否存在起售中的菜品？？
         for (Long id : ids) {
-            Dish dish = dishMapper.getById(id);
+            Dish dish = dishMapper.selectById(id);
             if (dish.getStatus() == StatusConstant.ENABLE) {
                 //当前菜品处于起售中，不能删除
                 throw new DeletionNotAllowedException(MessageConstant.DISH_ON_SALE);
@@ -106,7 +107,7 @@ public class DishServiceImpl implements DishService {
         for (Long id : ids) {
             dishMapper.deleteById(id);
             //删除菜品关联的口味数据
-            dishFlavorMapper.deleteByDishId(id);
+            dishFlavorMapper.delete(new LambdaQueryWrapper<DishFlavor>().eq(DishFlavor::getDishId, id));
         }
     }
 
@@ -118,10 +119,11 @@ public class DishServiceImpl implements DishService {
      */
     public DishVO getByIdWithFlavor(Long id) {
         //根据id查询菜品数据
-        Dish dish = dishMapper.getById(id);
+        Dish dish = dishMapper.selectById(id);
 
         //根据菜品id查询口味数据
-        List<DishFlavor> dishFlavors = dishFlavorMapper.getByDishId(id);
+        List<DishFlavor> dishFlavors = dishFlavorMapper.selectList(
+                new LambdaQueryWrapper<DishFlavor>().eq(DishFlavor::getDishId, id));
 
         //将查询到的数据封装到VO
         DishVO dishVO = new DishVO();
@@ -141,10 +143,10 @@ public class DishServiceImpl implements DishService {
         BeanUtils.copyProperties(dishDTO, dish);
 
         //修改菜品表基本信息
-        dishMapper.update(dish);
+        dishMapper.updateById(dish);
 
         //删除原有的口味数据
-        dishFlavorMapper.deleteByDishId(dishDTO.getId());
+        dishFlavorMapper.delete(new LambdaQueryWrapper<DishFlavor>().eq(DishFlavor::getDishId, dishDTO.getId()));
 
         //重新插入口味数据
         List<DishFlavor> flavors = dishDTO.getFlavors();
@@ -169,7 +171,7 @@ public class DishServiceImpl implements DishService {
                 .id(id)
                 .status(status)
                 .build();
-        dishMapper.update(dish);
+        dishMapper.updateById(dish);
 
         if (status == StatusConstant.DISABLE) {
             // 如果是停售操作，还需要将包含当前菜品的套餐也停售
@@ -183,7 +185,7 @@ public class DishServiceImpl implements DishService {
                             .id(setmealId)
                             .status(StatusConstant.DISABLE)
                             .build();
-                    setmealMapper.update(setmeal);
+                    setmealMapper.updateById(setmeal);
                 }
             }
         }
@@ -218,7 +220,8 @@ public class DishServiceImpl implements DishService {
             BeanUtils.copyProperties(d,dishVO);
 
             //根据菜品id查询对应的口味
-            List<DishFlavor> flavors = dishFlavorMapper.getByDishId(d.getId());
+            List<DishFlavor> flavors = dishFlavorMapper.selectList(
+                    new LambdaQueryWrapper<DishFlavor>().eq(DishFlavor::getDishId, d.getId()));
 
             dishVO.setFlavors(flavors);
             dishVOList.add(dishVO);

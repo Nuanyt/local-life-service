@@ -3,6 +3,7 @@ package com.sky.config;
 import com.sky.interceptor.JwtTokenAdminInterceptor;
 import com.sky.interceptor.JwtTokenUserInterceptor;
 import com.sky.json.JacksonObjectMapper;
+import com.sky.properties.LocalFileProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
@@ -33,6 +34,9 @@ public class WebMvcConfiguration extends WebMvcConfigurationSupport {
 
     @Autowired
     private JwtTokenUserInterceptor jwtTokenUserInterceptor;
+
+    @Autowired
+    private LocalFileProperties localFileProperties;
 
 
     /**
@@ -106,6 +110,15 @@ public class WebMvcConfiguration extends WebMvcConfigurationSupport {
         log.info("开始设置静态资源映射...");
         registry.addResourceHandler("/doc.html").addResourceLocations("classpath:/META-INF/resources/");
         registry.addResourceHandler("/webjars/**").addResourceLocations("classpath:/META-INF/resources/webjars/");
+
+        //将上传文件的访问路径映射到本地磁盘存储目录
+        //Windows路径中的反斜杠需要替换为正斜杠，否则Spring解析资源位置时会出错
+        String location = "file:" + localFileProperties.getBaseDir().replace("\\", "/");
+        if (!location.endsWith("/")) {
+            location = location + "/";
+        }
+        log.info("开始设置上传文件的静态资源映射：/uploads/** -> {}", location);
+        registry.addResourceHandler("/uploads/**").addResourceLocations(location);
     }
 
     /**

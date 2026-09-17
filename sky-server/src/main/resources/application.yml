@@ -1,5 +1,5 @@
 server:
-  port: 8080
+  port: ${SERVER_PORT:8080}
 
 spring:
   profiles:
@@ -18,13 +18,17 @@ spring:
     password: ${sky.redis.password}
     database: ${sky.redis.database}
 
-mybatis:
+# MyBatis-Plus 配置，注意配置前缀为 mybatis-plus，与原生 mybatis 前缀不通用
+mybatis-plus:
   #mapper配置文件
   mapper-locations: classpath:mapper/*.xml
   type-aliases-package: com.sky.entity
   configuration:
     #开启驼峰命名
     map-underscore-to-camel-case: true
+  global-config:
+    #关闭控制台 mybatis-plus 的 banner 输出
+    banner: false
 
 logging:
   level:
@@ -53,6 +57,12 @@ sky:
     access-key-secret: ${sky.alioss.access-key-secret}
     bucket-name: ${sky.alioss.bucket-name}
 
+  # 本地文件存储配置：原阿里云OSS的bucket已不存在，图片改为保存到本机磁盘
+  local-file:
+    # 文件存储的根目录
+    base-dir: ${sky.local-file.base-dir}
+    # 文件访问的路径前缀
+    url-prefix: ${sky.local-file.url-prefix}
 
 
   wechat:

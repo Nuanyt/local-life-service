@@ -2,6 +2,7 @@ package com.sky.service.impl;
 
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONObject;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.sky.constant.MessageConstant;
 import com.sky.dto.UserLoginDTO;
 import com.sky.entity.User;
@@ -44,7 +45,7 @@ public class UserServiceImpl implements UserService {
         }
 
         //判断当前用户是否为新用户
-        User user = userMapper.getByOpenid(openid);
+        User user = userMapper.selectOne(new LambdaQueryWrapper<User>().eq(User::getOpenid, openid));
 
         //如果是新用户，自动完成注册
         if(user == null){

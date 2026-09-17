@@ -4,6 +4,7 @@ import com.alibaba.druid.mock.MockConnection;
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.github.pagehelper.Page;
 import com.github.pagehelper.PageHelper;
 import com.github.xiaoymin.knife4j.core.util.CollectionUtils;
@@ -72,7 +73,7 @@ public class OrderServiceImpl implements OrderService {
     @Transactional
     public OrderSubmitVO submitOrder(OrdersSubmitDTO ordersSubmitDTO) {
         //1.异常情况的处理（收货地址为空、超出配送范围、购物车为空）
-        AddressBook addressBook = addressBookMapper.getById(ordersSubmitDTO.getAddressBookId());
+        AddressBook addressBook = addressBookMapper.selectById(ordersSubmitDTO.getAddressBookId());
         if (addressBook == null) {
             throw new AddressBookBusinessException(MessageConstant.ADDRESS_BOOK_IS_NULL);
         }
@@ -121,7 +122,7 @@ public class OrderServiceImpl implements OrderService {
         orderDetailMapper.insertBatch(orderDetailList);
 
         //4.清理购物车中的数据
-        shoppingCartMapper.deleteByUserId(userId);
+        shoppingCartMapper.delete(new LambdaQueryWrapper<ShoppingCart>().eq(ShoppingCart::getUserId, userId));
 
         //5.封装VO返回结果
         OrderSubmitVO orderSubmitVO = OrderSubmitVO.builder()
@@ -214,10 +215,11 @@ public class OrderServiceImpl implements OrderService {
     public OrderPaymentVO payment(OrdersPaymentDTO ordersPaymentDTO) throws Exception {
         // 当前登录用户id
         Long userId = BaseContext.getCurrentId();
-        User user = userMapper.getById(userId);
+        User user = userMapper.selectById(userId);
 
         // 1. 根据订单号从数据库查询订单
-        Orders ordersDB = orderMapper.getByNumber(ordersPaymentDTO.getOrderNumber());
+        Orders ordersDB = orderMapper.selectOne(
+                new LambdaQueryWrapper<Orders>().eq(Orders::getNumber, ordersPaymentDTO.getOrderNumber()));
 
         // 2. 校验订单是否存在
         if (ordersDB == null) {
@@ -246,7 +248,7 @@ public class OrderServiceImpl implements OrderService {
         ordersDB.setStatus(Orders.TO_BE_CONFIRMED);
         ordersDB.setPayStatus(Orders.PAID);
         ordersDB.setCheckoutTime(check_out_time);
-        orderMapper.update(ordersDB);
+        orderMapper.updateById(ordersDB);
 
         // 5. 其他后续操作
         Map<String, Object> map = new HashMap<>();
@@ -270,7 +272,9 @@ public class OrderServiceImpl implements OrderService {
         Long userId = BaseContext.getCurrentId();
 
         // 根据订单号查询订单
-        Orders ordersDB = orderMapper.getByNumberAndUserId(outTradeNo, userId);
+        Orders ordersDB = orderMapper.selectOne(new LambdaQueryWrapper<Orders>()
+                .eq(Orders::getNumber, outTradeNo)
+                .eq(Orders::getUserId, userId));
 
         // 根据订单id更新订单的状态、支付方式、支付状态、结账时间
         Orders orders = Orders.builder()
@@ -280,7 +284,7 @@ public class OrderServiceImpl implements OrderService {
                 .checkoutTime(LocalDateTime.now())
                 .build();
 
-        orderMapper.update(orders);
+        orderMapper.updateById(orders);
 
 
         //通过websocket向客户端浏览器推送消息 type orderId content
@@ -320,7 +324,7 @@ public class OrderServiceImpl implements OrderService {
                 Long orderId = orders.getId();// 订单id
 
                 // 查询订单明细
-                List<OrderDetail> orderDetails = orderDetailMapper.getByOrderId(orderId);
+                List<OrderDetail> orderDetails = orderDetailMapper.selectList(new LambdaQueryWrapper<OrderDetail>().eq(OrderDetail::getOrderId, orderId));
 
                 OrderVO orderVO = new OrderVO();
                 BeanUtils.copyProperties(orders, orderVO);
@@ -340,10 +344,10 @@ public class OrderServiceImpl implements OrderService {
      */
     public OrderVO details(Long id) {
         // 根据id查询订单
-        Orders orders = orderMapper.getById(id);
+        Orders orders = orderMapper.selectById(id);
 
         // 查询该订单对应的菜品/套餐明细
-        List<OrderDetail> orderDetailList = orderDetailMapper.getByOrderId(orders.getId());
+        List<OrderDetail> orderDetailList = orderDetailMapper.selectList(new LambdaQueryWrapper<OrderDetail>().eq(OrderDetail::getOrderId, orders.getId()));
 
         // 将该订单及其详情封装到OrderVO并返回
         OrderVO orderVO = new OrderVO();
@@ -360,7 +364,7 @@ public class OrderServiceImpl implements OrderService {
      */
     public void userCancelById(Long id) throws Exception {
         // 根据id查询订单
-        Orders ordersDB = orderMapper.getById(id);
+        Orders ordersDB = orderMapper.selectById(id);
 
         // 校验订单是否存在
         if (ordersDB == null) {
@@ -392,7 +396,7 @@ public class OrderServiceImpl implements OrderService {
         orders.setStatus(Orders.CANCELLED);
         orders.setCancelReason("用户取消");
         orders.setCancelTime(LocalDateTime.now());
-        orderMapper.update(orders);
+        orderMapper.updateById(orders);
     }
 
     /**
@@ -405,7 +409,7 @@ public class OrderServiceImpl implements OrderService {
         Long userId = BaseContext.getCurrentId();
 
         // 根据订单id查询当前订单详情
-        List<OrderDetail> orderDetailList = orderDetailMapper.getByOrderId(id);
+        List<OrderDetail> orderDetailList = orderDetailMapper.selectList(new LambdaQueryWrapper<OrderDetail>().eq(OrderDetail::getOrderId, id));
 
         // 将订单详情对象转换为购物车对象
         List<ShoppingCart> shoppingCartList = orderDetailList.stream().map(x -> {
@@ -468,7 +472,7 @@ public class OrderServiceImpl implements OrderService {
      */
     private String getOrderDishesStr(Orders orders) {
         // 查询订单菜品详情信息（订单中的菜品和数量）
-        List<OrderDetail> orderDetailList = orderDetailMapper.getByOrderId(orders.getId());
+        List<OrderDetail> orderDetailList = orderDetailMapper.selectList(new LambdaQueryWrapper<OrderDetail>().eq(OrderDetail::getOrderId, orders.getId()));
 
         // 将每一条订单菜品信息拼接为字符串（格式：宫保鸡丁*3；）
         List<String> orderDishList = orderDetailList.stream().map(x -> {
@@ -487,9 +491,12 @@ public class OrderServiceImpl implements OrderService {
      */
     public OrderStatisticsVO statistics() {
         // 根据状态，分别查询出待接单、待派送、派送中的订单数量
-        Integer toBeConfirmed = orderMapper.countStatus(Orders.TO_BE_CONFIRMED);
-        Integer confirmed = orderMapper.countStatus(Orders.CONFIRMED);
-        Integer deliveryInProgress = orderMapper.countStatus(Orders.DELIVERY_IN_PROGRESS);
+        Integer toBeConfirmed = orderMapper.selectCount(
+                new LambdaQueryWrapper<Orders>().eq(Orders::getStatus, Orders.TO_BE_CONFIRMED)).intValue();
+        Integer confirmed = orderMapper.selectCount(
+                new LambdaQueryWrapper<Orders>().eq(Orders::getStatus, Orders.CONFIRMED)).intValue();
+        Integer deliveryInProgress = orderMapper.selectCount(
+                new LambdaQueryWrapper<Orders>().eq(Orders::getStatus, Orders.DELIVERY_IN_PROGRESS)).intValue();
 
         // 将查询出的数据封装到orderStatisticsVO中响应
         OrderStatisticsVO orderStatisticsVO = new OrderStatisticsVO();
@@ -510,7 +517,7 @@ public class OrderServiceImpl implements OrderService {
                 .status(Orders.CONFIRMED)
                 .build();
 
-        orderMapper.update(orders);
+        orderMapper.updateById(orders);
     }
 
     /**
@@ -520,7 +527,7 @@ public class OrderServiceImpl implements OrderService {
      */
     public void rejection(OrdersRejectionDTO ordersRejectionDTO) throws Exception {
         // 根据id查询订单
-        Orders ordersDB = orderMapper.getById(ordersRejectionDTO.getId());
+        Orders ordersDB = orderMapper.selectById(ordersRejectionDTO.getId());
 
         // 订单只有存在且状态为2（待接单）才可以拒单
         if (ordersDB == null || !ordersDB.getStatus().equals(Orders.TO_BE_CONFIRMED)) {
@@ -546,7 +553,7 @@ public class OrderServiceImpl implements OrderService {
         orders.setRejectionReason(ordersRejectionDTO.getRejectionReason());
         orders.setCancelTime(LocalDateTime.now());
 
-        orderMapper.update(orders);
+        orderMapper.updateById(orders);
     }
 
     /**
@@ -556,7 +563,7 @@ public class OrderServiceImpl implements OrderService {
      */
     public void cancel(OrdersCancelDTO ordersCancelDTO) throws Exception {
         // 根据id查询订单
-        Orders ordersDB = orderMapper.getById(ordersCancelDTO.getId());
+        Orders ordersDB = orderMapper.selectById(ordersCancelDTO.getId());
 
         //支付状态
         Integer payStatus = ordersDB.getPayStatus();
@@ -576,7 +583,7 @@ public class OrderServiceImpl implements OrderService {
         orders.setStatus(Orders.CANCELLED);
         orders.setCancelReason(ordersCancelDTO.getCancelReason());
         orders.setCancelTime(LocalDateTime.now());
-        orderMapper.update(orders);
+        orderMapper.updateById(orders);
     }
 
     /**
@@ -586,7 +593,7 @@ public class OrderServiceImpl implements OrderService {
      */
     public void delivery(Long id) {
         // 根据id查询订单
-        Orders ordersDB = orderMapper.getById(id);
+        Orders ordersDB = orderMapper.selectById(id);
 
         // 校验订单是否存在，并且状态为3
         if (ordersDB == null || !ordersDB.getStatus().equals(Orders.CONFIRMED)) {
@@ -598,7 +605,7 @@ public class OrderServiceImpl implements OrderService {
         // 更新订单状态,状态转为派送中
         orders.setStatus(Orders.DELIVERY_IN_PROGRESS);
 
-        orderMapper.update(orders);
+        orderMapper.updateById(orders);
     }
 
     /**
@@ -608,7 +615,7 @@ public class OrderServiceImpl implements OrderService {
      */
     public void complete(Long id) {
         // 根据id查询订单
-        Orders ordersDB = orderMapper.getById(id);
+        Orders ordersDB = orderMapper.selectById(id);
 
         // 校验订单是否存在，并且状态为4
         if (ordersDB == null || !ordersDB.getStatus().equals(Orders.DELIVERY_IN_PROGRESS)) {
@@ -621,7 +628,7 @@ public class OrderServiceImpl implements OrderService {
         orders.setStatus(Orders.COMPLETED);
         orders.setDeliveryTime(LocalDateTime.now());
 
-        orderMapper.update(orders);
+        orderMapper.updateById(orders);
     }
 
     /**
@@ -631,7 +638,7 @@ public class OrderServiceImpl implements OrderService {
      */
     public void reminder(Long id) {
         // 查询订单是否存在
-        Orders orders = orderMapper.getById(id);
+        Orders orders = orderMapper.selectById(id);
         if (orders == null) {
             throw new OrderBusinessException(MessageConstant.ORDER_NOT_FOUND);
         }

@@ -1,6 +1,8 @@
 package com.sky.service.impl;
 
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.sky.context.BaseContext;
 import com.sky.dto.ShoppingCartDTO;
 import com.sky.entity.Dish;
@@ -45,7 +47,10 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
             //如果已经存在，就更新数量，数量加1
             shoppingCart = shoppingCartList.get(0);
             shoppingCart.setNumber(shoppingCart.getNumber() + 1);
-            shoppingCartMapper.updateNumberById(shoppingCart);
+            //只更新数量，保持与原 updateNumberById 语义一致
+            shoppingCartMapper.update(null, new LambdaUpdateWrapper<ShoppingCart>()
+                    .eq(ShoppingCart::getId, shoppingCart.getId())
+                    .set(ShoppingCart::getNumber, shoppingCart.getNumber()));
         } else {
             //如果不存在，插入数据，数量就是1
 
@@ -53,13 +58,13 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
             Long dishId = shoppingCartDTO.getDishId();
             if (dishId != null) {
                 //添加到购物车的是菜品
-                Dish dish = dishMapper.getById(dishId);
+                Dish dish = dishMapper.selectById(dishId);
                 shoppingCart.setName(dish.getName());
                 shoppingCart.setImage(dish.getImage());
                 shoppingCart.setAmount(dish.getPrice());
             } else {
                 //添加到购物车的是套餐
-                Setmeal setmeal = setmealMapper.getById(shoppingCartDTO.getSetmealId());
+                Setmeal setmeal = setmealMapper.selectById(shoppingCartDTO.getSetmealId());
                 shoppingCart.setName(setmeal.getName());
                 shoppingCart.setImage(setmeal.getImage());
                 shoppingCart.setAmount(setmeal.getPrice());
@@ -89,7 +94,7 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
      */
     public void cleanShoppingCart() {
         Long userId = BaseContext.getCurrentId();
-        shoppingCartMapper.deleteByUserId(BaseContext.getCurrentId());
+        shoppingCartMapper.delete(new LambdaQueryWrapper<ShoppingCart>().eq(ShoppingCart::getUserId, userId));
     }
 
     /**
@@ -114,7 +119,9 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
             }else {
                 //当前商品在购物车中的份数不为1，修改份数即可
                 shoppingCart.setNumber(shoppingCart.getNumber() - 1);
-                shoppingCartMapper.updateNumberById(shoppingCart);
+                shoppingCartMapper.update(null, new LambdaUpdateWrapper<ShoppingCart>()
+                        .eq(ShoppingCart::getId, shoppingCart.getId())
+                        .set(ShoppingCart::getNumber, shoppingCart.getNumber()));
             }
         }
     }
