@@ -15,6 +15,7 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
@@ -72,6 +73,20 @@ public class CacheClient {
     public CacheClient(RedisTemplate<String, Object> redisTemplate, StringRedisTemplate stringRedisTemplate) {
         this.redisTemplate = redisTemplate;
         this.stringRedisTemplate = stringRedisTemplate;
+    }
+
+    /**
+     * 基础过期时间上叠加 1~{@link RedisConstant#CACHE_TTL_RANDOM_MINUTES} 分钟的随机抖动
+     * <p>
+     * 让同一批写入的缓存 Key 不在同一时刻失效，避免它们集体失效时大量请求同时打到数据库（缓存雪崩）
+     *
+     * @param baseTtl 基础过期时间
+     * @return 叠加随机抖动后的过期时间
+     */
+    public static Duration randomTtl(Duration baseTtl) {
+        long randomMinutes = ThreadLocalRandom.current()
+                .nextLong(1, RedisConstant.CACHE_TTL_RANDOM_MINUTES + 1);
+        return baseTtl.plusMinutes(randomMinutes);
     }
 
     /**

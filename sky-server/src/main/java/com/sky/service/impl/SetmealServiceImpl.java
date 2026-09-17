@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.github.pagehelper.Page;
 import com.github.pagehelper.PageHelper;
 import com.sky.constant.MessageConstant;
+import com.sky.constant.RedisConstant;
 import com.sky.constant.StatusConstant;
 import com.sky.dto.SetmealDTO;
 import com.sky.dto.SetmealPageQueryDTO;
@@ -17,6 +18,7 @@ import com.sky.mapper.SetmealDishMapper;
 import com.sky.mapper.SetmealMapper;
 import com.sky.result.PageResult;
 import com.sky.service.SetmealService;
+import com.sky.utils.CacheClient;
 import com.sky.vo.DishItemVO;
 import com.sky.vo.SetmealVO;
 import lombok.extern.slf4j.Slf4j;
@@ -25,6 +27,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.util.List;
 
 /**
@@ -40,6 +43,8 @@ public class SetmealServiceImpl implements SetmealService {
     private SetmealDishMapper setmealDishMapper;
     @Autowired
     private DishMapper dishMapper;
+    @Autowired
+    private CacheClient cacheClient;
 
     /**
      * 新增套餐，同时需要保存套餐和菜品的关联关系
@@ -180,6 +185,23 @@ public class SetmealServiceImpl implements SetmealService {
     public List<Setmeal> list(Setmeal setmeal) {
         List<Setmeal> list = setmealMapper.list(setmeal);
         return list;
+    }
+
+    /**
+     * 根据分类id查询起售中的套餐（C 端），优先读取 Redis 缓存
+     * @param categoryId
+     * @return
+     */
+    @Override
+    public List<Setmeal> listWithCache(Long categoryId) {
+        //基础过期时间上叠加随机抖动，避免同一批缓存 Key 同时失效
+        Duration ttl = CacheClient.randomTtl(RedisConstant.SETMEAL_CACHE_TTL);
+        return cacheClient.queryWithPassThrough(RedisConstant.SETMEAL_CACHE_PREFIX, categoryId,
+                id -> list(Setmeal.builder()
+                        .categoryId(id)
+                        .status(StatusConstant.ENABLE)//查询起售中的套餐
+                        .build()),
+                ttl);
     }
 
     /**

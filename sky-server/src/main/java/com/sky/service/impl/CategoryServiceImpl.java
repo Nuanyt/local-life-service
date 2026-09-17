@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.github.pagehelper.Page;
 import com.github.pagehelper.PageHelper;
 import com.sky.constant.MessageConstant;
+import com.sky.constant.RedisConstant;
 import com.sky.constant.StatusConstant;
 import com.sky.context.BaseContext;
 import com.sky.dto.CategoryDTO;
@@ -17,10 +18,12 @@ import com.sky.mapper.DishMapper;
 import com.sky.mapper.SetmealMapper;
 import com.sky.result.PageResult;
 import com.sky.service.CategoryService;
+import com.sky.utils.CacheClient;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -37,6 +40,8 @@ public class CategoryServiceImpl implements CategoryService {
     private DishMapper dishMapper;
     @Autowired
     private SetmealMapper setmealMapper;
+    @Autowired
+    private CacheClient cacheClient;
 
     /**
      * 新增分类
@@ -131,5 +136,19 @@ public class CategoryServiceImpl implements CategoryService {
      */
     public List<Category> list(Integer type) {
         return categoryMapper.list(type);
+    }
+
+    /**
+     * 根据类型查询分类（C 端），优先读取 Redis 缓存
+     * @param type
+     * @return
+     */
+    @Override
+    public List<Category> listWithCache(Integer type) {
+        //分类属于典型的读多写少数据，缓存未命中时回源数据库
+        //基础过期时间上叠加随机抖动，避免同一批缓存 Key 同时失效
+        Duration ttl = CacheClient.randomTtl(RedisConstant.CATEGORY_CACHE_TTL);
+        return cacheClient.queryWithPassThrough(RedisConstant.CATEGORY_CACHE_PREFIX, type,
+                categoryMapper::list, ttl);
     }
 }

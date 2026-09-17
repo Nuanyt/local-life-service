@@ -58,6 +58,13 @@ public interface SetmealService {
     List<Setmeal> list(Setmeal setmeal);
 
     /**
+     * 根据分类id查询起售中的套餐（C 端），优先读取 Redis 缓存
+     * @param categoryId
+     * @return
+     */
+    List<Setmeal> listWithCache(Long categoryId);
+
+    /**
      * 根据id查询菜品选项
      * @param id
      * @return

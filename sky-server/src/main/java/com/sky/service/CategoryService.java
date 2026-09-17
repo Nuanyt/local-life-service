@@ -46,4 +46,11 @@ public interface CategoryService {
      * @return
      */
     List<Category> list(Integer type);
+
+    /**
+     * 根据类型查询分类（C 端），优先读取 Redis 缓存
+     * @param type
+     * @return
+     */
+    List<Category> listWithCache(Integer type);
 }
