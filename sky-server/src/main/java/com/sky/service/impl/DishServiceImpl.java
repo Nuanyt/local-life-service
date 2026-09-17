@@ -28,6 +28,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @Slf4j
@@ -216,6 +218,17 @@ public class DishServiceImpl implements DishService {
      */
     public List<DishVO> listWithFlavor(Dish dish) {
         List<Dish> dishList = dishMapper.list(dish);
+        if (dishList == null || dishList.isEmpty()) {
+            return new ArrayList<>();
+        }
+
+        //先批量查出这批菜品的所有口味，再在内存里按菜品id分组
+        //避免在循环中逐个菜品查询口味（每条菜品一次查询的N+1问题）
+        List<Long> dishIds = dishList.stream().map(Dish::getId).collect(Collectors.toList());
+        List<DishFlavor> flavorList = dishFlavorMapper.selectList(
+                new LambdaQueryWrapper<DishFlavor>().in(DishFlavor::getDishId, dishIds));
+        Map<Long, List<DishFlavor>> flavorMap = flavorList.stream()
+                .collect(Collectors.groupingBy(DishFlavor::getDishId));
 
         List<DishVO> dishVOList = new ArrayList<>();
 
@@ -223,11 +236,8 @@ public class DishServiceImpl implements DishService {
             DishVO dishVO = new DishVO();
             BeanUtils.copyProperties(d,dishVO);
 
-            //根据菜品id查询对应的口味
-            List<DishFlavor> flavors = dishFlavorMapper.selectList(
-                    new LambdaQueryWrapper<DishFlavor>().eq(DishFlavor::getDishId, d.getId()));
-
-            dishVO.setFlavors(flavors);
+            //没有配置口味的菜品返回空集合，与原实现的返回结构保持一致
+            dishVO.setFlavors(flavorMap.getOrDefault(d.getId(), new ArrayList<>()));
             dishVOList.add(dishVO);
         }
 
