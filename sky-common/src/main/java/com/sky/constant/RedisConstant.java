@@ -58,6 +58,17 @@ public class RedisConstant {
      */
     public static final String CATEGORY_CACHE_PATTERN = CATEGORY_CACHE_PREFIX + "*";
 
+    /* ==================== 分布式 ID ==================== */
+
+    /**
+     * 分布式 ID 自增序列号的 Key 前缀，完整 Key 形如 id:seq:20260917
+     * <p>
+     * 按日期分键是为了让序列号每天从 1 重新开始，避免单个 Key 无限增长；
+     * 不使用「业务:日期」的形式，否则同一秒内不同业务的首个请求会拿到相同序列号，
+     * 拼出完全相同的 ID（RedisIdWorker 的注释里有详细说明）
+     */
+    public static final String ID_WORKER_KEY_PREFIX = "id:seq:";
+
     /* ==================== 过期时间 ==================== */
 
     /**

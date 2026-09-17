@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.jsontype.impl.LaissezFaireSubTypeValidator;
 import com.sky.json.JacksonObjectMapper;
 import com.sky.utils.CacheClient;
+import com.sky.utils.RedisIdWorker;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -61,6 +62,17 @@ public class RedisConfiguration {
                                    StringRedisTemplate stringRedisTemplate) {
         log.info("开始创建缓存工具类对象...");
         return new CacheClient(redisTemplate, stringRedisTemplate);
+    }
+
+    /**
+     * 分布式 ID 生成器
+     * <p>
+     * 底层用 stringRedisTemplate 做自增（纯数字字符串），因此不依赖上面的 redisTemplate
+     */
+    @Bean
+    public RedisIdWorker redisIdWorker(StringRedisTemplate stringRedisTemplate) {
+        log.info("开始创建分布式ID生成器对象...");
+        return new RedisIdWorker(stringRedisTemplate);
     }
 
     /**
