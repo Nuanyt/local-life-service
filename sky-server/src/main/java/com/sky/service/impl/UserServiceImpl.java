@@ -10,11 +10,11 @@ import com.sky.entity.User;
 import com.sky.exception.LoginFailedException;
 import com.sky.mapper.UserMapper;
 import com.sky.properties.WeChatProperties;
+import com.sky.service.SessionService;
 import com.sky.service.UserService;
 import com.sky.utils.HttpClientUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -33,7 +33,7 @@ public class UserServiceImpl implements UserService {
     @Autowired
     private UserMapper userMapper;
     @Autowired
-    private RedisTemplate<String, Object> redisTemplate;
+    private SessionService sessionService;
 
     /**
      * 微信登录
@@ -75,8 +75,6 @@ public class UserServiceImpl implements UserService {
      */
     @Override
     public void saveSession(String token, User user) {
-        String key = RedisConstant.LOGIN_TOKEN_PREFIX + token;
-
         Map<String, Object> session = new HashMap<>();
         session.put(RedisConstant.LOGIN_FIELD_ID, user.getId());
         session.put(RedisConstant.LOGIN_FIELD_OPENID, user.getOpenid());
@@ -84,9 +82,8 @@ public class UserServiceImpl implements UserService {
         session.put(RedisConstant.LOGIN_FIELD_NAME, user.getName() == null ? "" : user.getName());
         session.put(RedisConstant.LOGIN_FIELD_AVATAR, user.getAvatar() == null ? "" : user.getAvatar());
 
-        redisTemplate.opsForHash().putAll(key, session);
-        redisTemplate.expire(key, RedisConstant.LOGIN_TOKEN_TTL);
-        log.info("用户{}的登录会话已写入Redis，Key：{}", user.getId(), key);
+        sessionService.save(RedisConstant.LOGIN_TOKEN_PREFIX, token, session, RedisConstant.LOGIN_TOKEN_TTL);
+        log.info("用户{}的登录会话已写入Redis", user.getId());
     }
 
     /**

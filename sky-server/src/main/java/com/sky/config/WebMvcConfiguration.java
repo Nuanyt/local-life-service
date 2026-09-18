@@ -1,7 +1,8 @@
 package com.sky.config;
 
 import com.sky.interceptor.JwtTokenAdminInterceptor;
-import com.sky.interceptor.JwtTokenUserInterceptor;
+import com.sky.interceptor.LoginInterceptor;
+import com.sky.interceptor.RefreshTokenInterceptor;
 import com.sky.json.JacksonObjectMapper;
 import com.sky.properties.LocalFileProperties;
 import lombok.extern.slf4j.Slf4j;
@@ -33,7 +34,10 @@ public class WebMvcConfiguration extends WebMvcConfigurationSupport {
     private JwtTokenAdminInterceptor jwtTokenAdminInterceptor;
 
     @Autowired
-    private JwtTokenUserInterceptor jwtTokenUserInterceptor;
+    private RefreshTokenInterceptor refreshTokenInterceptor;
+
+    @Autowired
+    private LoginInterceptor loginInterceptor;
 
     @Autowired
     private LocalFileProperties localFileProperties;
@@ -46,14 +50,22 @@ public class WebMvcConfiguration extends WebMvcConfigurationSupport {
      */
     protected void addInterceptors(InterceptorRegistry registry) {
         log.info("开始注册自定义拦截器...");
+        //员工端暂时沿用原来的jwt校验，待会话托管完成后一并改造
         registry.addInterceptor(jwtTokenAdminInterceptor)
                 .addPathPatterns("/admin/**")
                 .excludePathPatterns("/admin/employee/login");
 
-        registry.addInterceptor(jwtTokenUserInterceptor)
+        //用户端使用两个拦截器：order 小的先执行
+        //order(0) 刷新会话过期时间，order(1) 校验是否已登录，顺序不能颠倒
+        registry.addInterceptor(refreshTokenInterceptor)
+                .addPathPatterns("/user/**")
+                .order(0);
+
+        registry.addInterceptor(loginInterceptor)
                 .addPathPatterns("/user/**")
                 .excludePathPatterns("/user/user/login")
-                .excludePathPatterns("/user/shop/status");
+                .excludePathPatterns("/user/shop/status")
+                .order(1);
     }
 
     /**
