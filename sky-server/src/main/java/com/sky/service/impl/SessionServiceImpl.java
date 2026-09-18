@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 @Slf4j
@@ -42,5 +43,34 @@ public class SessionServiceImpl implements SessionService {
     public void delete(String keyPrefix, String token) {
         redisTemplate.delete(keyPrefix + token);
         log.info("会话已删除，Key：{}", keyPrefix + token);
+    }
+
+    @Override
+    public void addTokenToOwner(String indexPrefix, Long ownerId, String token, Duration ttl) {
+        String indexKey = indexPrefix + ownerId;
+        redisTemplate.opsForSet().add(indexKey, token);
+        //索引的存活时间与会话保持一致，会话都过期了索引也就没有意义了
+        redisTemplate.expire(indexKey, ttl);
+    }
+
+    @Override
+    public void removeTokenFromOwner(String indexPrefix, Long ownerId, String token) {
+        redisTemplate.opsForSet().remove(indexPrefix + ownerId, token);
+    }
+
+    @Override
+    public void deleteOwnerSessions(String sessionKeyPrefix, String indexPrefix, Long ownerId) {
+        String indexKey = indexPrefix + ownerId;
+        Set<Object> tokens = redisTemplate.opsForSet().members(indexKey);
+
+        int count = 0;
+        if (tokens != null) {
+            for (Object token : tokens) {
+                redisTemplate.delete(sessionKeyPrefix + token);
+                count++;
+            }
+        }
+        redisTemplate.delete(indexKey);
+        log.info("已清理用户{}名下的{}个会话", ownerId, count);
     }
 }

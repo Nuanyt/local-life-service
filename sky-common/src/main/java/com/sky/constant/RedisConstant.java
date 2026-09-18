@@ -106,6 +106,38 @@ public class RedisConstant {
      */
     public static final Duration LOGIN_TOKEN_TTL = Duration.ofMinutes(30);
 
+    /* ==================== 员工登录会话 ==================== */
+
+    /**
+     * 员工登录会话 Key 前缀，完整 Key 形如 login:emp:token:xxx
+     * <p>
+     * 员工端单独用一个前缀，和用户端会话互不干扰：两边的令牌名称、有效期、业务含义都不同
+     */
+    public static final String EMP_LOGIN_TOKEN_PREFIX = "login:emp:token:";
+
+    /**
+     * 「员工 -> 其名下所有令牌」的索引 Key 前缀，完整 Key 形如 login:emp:tokens:1
+     * <p>
+     * 修改密码后需要让该员工已签发的令牌全部失效，但会话 Key 是按令牌存的，
+     * 光凭员工 id 找不到这些 Key，所以登录时额外登记一份索引
+     */
+    public static final String EMP_TOKEN_INDEX_PREFIX = "login:emp:tokens:";
+
+    /**
+     * 员工会话中保存的用户名（登录账号）字段名
+     */
+    public static final String EMP_LOGIN_FIELD_USERNAME = "username";
+
+    /**
+     * 员工会话中保存的姓名字段名
+     */
+    public static final String EMP_LOGIN_FIELD_NAME = "name";
+
+    /**
+     * 员工登录会话过期时间
+     */
+    public static final Duration EMP_LOGIN_TOKEN_TTL = Duration.ofMinutes(30);
+
     /* ==================== 过期时间 ==================== */
 
     /**

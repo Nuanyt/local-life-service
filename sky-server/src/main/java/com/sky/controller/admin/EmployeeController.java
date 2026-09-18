@@ -1,9 +1,11 @@
 package com.sky.controller.admin;
 
 import com.sky.constant.JwtClaimsConstant;
+import com.sky.context.BaseContext;
 import com.sky.dto.EmployeeDTO;
 import com.sky.dto.EmployeeLoginDTO;
 import com.sky.dto.EmployeePageQueryDTO;
+import com.sky.dto.PasswordEditDTO;
 import com.sky.entity.Employee;
 import com.sky.properties.JwtProperties;
 import com.sky.result.PageResult;
@@ -17,6 +19,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
+import javax.servlet.http.HttpServletRequest;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -55,6 +58,9 @@ public class EmployeeController {
                 jwtProperties.getAdminTtl(),
                 claims);
 
+        //登录会话写入Redis，供拦截器读取与续期；返回给前端的仍是jwt，前端无需改动
+        employeeService.saveSession(token, employee);
+
         EmployeeLoginVO employeeLoginVO = EmployeeLoginVO.builder()
                 .id(employee.getId())
                 .userName(employee.getUsername())
@@ -72,7 +78,24 @@ public class EmployeeController {
      */
     @PostMapping("/logout")
     @ApiOperation(value = "员工退出")
-    public Result<String> logout() {
+    public Result<String> logout(HttpServletRequest request) {
+        //登录时的令牌已经作为会话 Key 存进 Redis，退出只要删掉会话即可，无需再解析令牌
+        employeeService.logout(request.getHeader(jwtProperties.getAdminTokenName()));
+        return Result.success();
+    }
+
+    /**
+     * 修改密码
+     *
+     * @param passwordEditDTO
+     * @return
+     */
+    @PutMapping("/editPassword")
+    @ApiOperation("修改密码")
+    public Result editPassword(@RequestBody PasswordEditDTO passwordEditDTO) {
+        //日志不打印密码内容，只记录是谁在操作
+        log.info("员工修改密码，员工id：{}", BaseContext.getCurrentId());
+        employeeService.editPassword(passwordEditDTO);
         return Result.success();
     }
 

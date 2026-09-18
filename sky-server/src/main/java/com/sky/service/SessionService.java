@@ -46,4 +46,39 @@ public interface SessionService {
      * @param token     登录令牌
      */
     void delete(String keyPrefix, String token);
+
+    /**
+     * 把令牌登记到它所属的用户名下
+     * <p>
+     * 会话是按令牌存的，想「让某个用户已签发的令牌全部失效」时无法凭用户 id 反查，
+     * 所以登录时顺便登记一份索引，一对多的关系用 Redis 的 Set 保存
+     *
+     * @param indexPrefix 索引 Key 前缀
+     * @param ownerId     用户/员工 id
+     * @param token       登录令牌
+     * @param ttl         索引的过期时间，通常与会话保持一致
+     */
+    void addTokenToOwner(String indexPrefix, Long ownerId, String token, Duration ttl);
+
+    /**
+     * 把某个令牌从用户名下的索引中移除
+     * <p>
+     * 登出时调用，避免索引里留下已经失效的令牌（虽然索引本身也有过期时间，但早点摘掉更干净）
+     *
+     * @param indexPrefix 索引 Key 前缀
+     * @param ownerId     用户/员工 id
+     * @param token       登录令牌
+     */
+    void removeTokenFromOwner(String indexPrefix, Long ownerId, String token);
+
+    /**
+     * 清理某个用户名下的全部会话，并删除索引本身
+     * <p>
+     * 用于登出全部设备、修改密码后强制失效等「踢下线」场景
+     *
+     * @param sessionKeyPrefix 会话 Key 前缀
+     * @param indexPrefix      索引 Key 前缀
+     * @param ownerId          用户/员工 id
+     */
+    void deleteOwnerSessions(String sessionKeyPrefix, String indexPrefix, Long ownerId);
 }

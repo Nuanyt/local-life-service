@@ -1,10 +1,12 @@
 package com.sky.config;
 
-import com.sky.interceptor.JwtTokenAdminInterceptor;
+import com.sky.constant.RedisConstant;
 import com.sky.interceptor.LoginInterceptor;
 import com.sky.interceptor.RefreshTokenInterceptor;
 import com.sky.json.JacksonObjectMapper;
+import com.sky.properties.JwtProperties;
 import com.sky.properties.LocalFileProperties;
+import com.sky.service.SessionService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
@@ -31,10 +33,10 @@ import java.util.List;
 public class WebMvcConfiguration extends WebMvcConfigurationSupport {
 
     @Autowired
-    private JwtTokenAdminInterceptor jwtTokenAdminInterceptor;
+    private SessionService sessionService;
 
     @Autowired
-    private RefreshTokenInterceptor refreshTokenInterceptor;
+    private JwtProperties jwtProperties;
 
     @Autowired
     private LoginInterceptor loginInterceptor;
@@ -50,14 +52,23 @@ public class WebMvcConfiguration extends WebMvcConfigurationSupport {
      */
     protected void addInterceptors(InterceptorRegistry registry) {
         log.info("开始注册自定义拦截器...");
-        //员工端暂时沿用原来的jwt校验，待会话托管完成后一并改造
-        registry.addInterceptor(jwtTokenAdminInterceptor)
-                .addPathPatterns("/admin/**")
-                .excludePathPatterns("/admin/employee/login");
 
-        //用户端使用两个拦截器：order 小的先执行
-        //order(0) 刷新会话过期时间，order(1) 校验是否已登录，顺序不能颠倒
-        registry.addInterceptor(refreshTokenInterceptor)
+        //员工端：先刷新会话，再校验登录，同一个 RefreshTokenInterceptor 类在这里按员工端的
+        //请求头名称与会话前缀再实例化一份
+        registry.addInterceptor(new RefreshTokenInterceptor(sessionService, jwtProperties.getAdminTokenName(),
+                        RedisConstant.EMP_LOGIN_TOKEN_PREFIX, RedisConstant.EMP_LOGIN_TOKEN_TTL))
+                .addPathPatterns("/admin/**")
+                .excludePathPatterns("/admin/employee/login")
+                .order(0);
+
+        registry.addInterceptor(loginInterceptor)
+                .addPathPatterns("/admin/**")
+                .excludePathPatterns("/admin/employee/login")
+                .order(1);
+
+        //用户端：同样先刷新会话、再校验登录，order 小的先执行
+        registry.addInterceptor(new RefreshTokenInterceptor(sessionService, jwtProperties.getUserTokenName(),
+                        RedisConstant.LOGIN_TOKEN_PREFIX, RedisConstant.LOGIN_TOKEN_TTL))
                 .addPathPatterns("/user/**")
                 .order(0);
 

@@ -7,6 +7,7 @@ import io.jsonwebtoken.SignatureAlgorithm;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.Map;
+import java.util.UUID;
 
 public class JwtUtil {
     /**
@@ -30,6 +31,9 @@ public class JwtUtil {
         JwtBuilder builder = Jwts.builder()
                 // 如果有私有声明，一定要先设置这个自己创建的私有的声明，这个是给builder的claim赋值，一旦写在标准的声明赋值之后，就是覆盖了那些标准的声明的
                 .setClaims(claims)
+                // 给每个令牌一个唯一编号：令牌现在被当作会话 Key 使用，而 iat/exp 只精确到秒，
+                // 同一秒内用相同的 claims 会签发出完全一样的令牌，两次登录就会共用一个会话
+                .setId(UUID.randomUUID().toString().replace("-", ""))
                 // 设置签名使用的签名算法和签名使用的秘钥
                 .signWith(signatureAlgorithm, secretKey.getBytes(StandardCharsets.UTF_8))
                 // 设置过期时间

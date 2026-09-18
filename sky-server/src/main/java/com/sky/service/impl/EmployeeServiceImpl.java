@@ -4,18 +4,23 @@ import com.github.pagehelper.Page;
 import com.github.pagehelper.PageHelper;
 import com.sky.constant.MessageConstant;
 import com.sky.constant.PasswordConstant;
+import com.sky.constant.RedisConstant;
 import com.sky.constant.StatusConstant;
 import com.sky.context.BaseContext;
 import com.sky.dto.EmployeeDTO;
 import com.sky.dto.EmployeeLoginDTO;
 import com.sky.dto.EmployeePageQueryDTO;
+import com.sky.dto.PasswordEditDTO;
 import com.sky.entity.Employee;
 import com.sky.exception.AccountLockedException;
 import com.sky.exception.AccountNotFoundException;
+import com.sky.exception.PasswordEditFailedException;
 import com.sky.exception.PasswordErrorException;
 import com.sky.mapper.EmployeeMapper;
 import com.sky.result.PageResult;
 import com.sky.service.EmployeeService;
+import com.sky.service.SessionService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -23,13 +28,18 @@ import org.springframework.util.DigestUtils;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
+@Slf4j
 public class EmployeeServiceImpl implements EmployeeService {
 
     @Autowired
     private EmployeeMapper employeeMapper;
+    @Autowired
+    private SessionService sessionService;
 
     /**
      * 员工登录
@@ -166,5 +176,90 @@ public class EmployeeServiceImpl implements EmployeeService {
         employeeMapper.updateById(employee);
     }
 
+    /**
+     * 把登录成功的员工会话写入 Redis
+     * <p>
+     * 会话里只放登录态需要的基础信息，密码这类敏感数据不写进缓存
+     *
+     * @param token    登录令牌，同时作为会话 Key 的一部分
+     * @param employee 登录成功的员工
+     */
+    @Override
+    public void saveSession(String token, Employee employee) {
+        Map<String, Object> session = new HashMap<>();
+        session.put(RedisConstant.LOGIN_FIELD_ID, employee.getId());
+        session.put(RedisConstant.EMP_LOGIN_FIELD_USERNAME, employee.getUsername());
+        session.put(RedisConstant.EMP_LOGIN_FIELD_NAME, employee.getName() == null ? "" : employee.getName());
+
+        sessionService.save(RedisConstant.EMP_LOGIN_TOKEN_PREFIX, token, session, RedisConstant.EMP_LOGIN_TOKEN_TTL);
+        //登记该员工名下的令牌索引，修改密码时要靠它一次性让所有令牌失效
+        sessionService.addTokenToOwner(RedisConstant.EMP_TOKEN_INDEX_PREFIX, employee.getId(), token,
+                RedisConstant.EMP_LOGIN_TOKEN_TTL);
+        log.info("员工{}的登录会话已写入Redis", employee.getId());
+    }
+
+    /**
+     * 员工退出登录
+     *
+     * @param token 登录令牌
+     */
+    @Override
+    public void logout(String token) {
+        if (token == null || token.isEmpty()) {
+            //没带令牌说明本来就没有会话，直接返回成功，避免退出操作本身就报错
+            return;
+        }
+
+        //先按令牌取出会话拿到员工id，退出时把令牌从「员工 -> 令牌」索引里一并摘掉，
+        //否则索引里会留下一个指向已删除会话的无效令牌
+        Map<Object, Object> session = sessionService.get(RedisConstant.EMP_LOGIN_TOKEN_PREFIX, token);
+        if (!session.isEmpty()) {
+            Object empId = session.get(RedisConstant.LOGIN_FIELD_ID);
+            if (empId != null) {
+                sessionService.removeTokenFromOwner(RedisConstant.EMP_TOKEN_INDEX_PREFIX,
+                        Long.valueOf(empId.toString()), token);
+            }
+        }
+
+        sessionService.delete(RedisConstant.EMP_LOGIN_TOKEN_PREFIX, token);
+        log.info("员工退出登录，对应会话与令牌索引均已清理");
+    }
+
+    /**
+     * 修改当前登录员工的密码
+     * <p>
+     * 密码变更后原令牌必须立即失效，否则旧令牌在有效期内仍然能操作后台
+     *
+     * @param passwordEditDTO 原密码与新密码
+     */
+    @Override
+    public void editPassword(PasswordEditDTO passwordEditDTO) {
+        //从当前线程上下文取登录员工，不能用请求里传的 empId，否则可以改别人的密码
+        Long empId = BaseContext.getCurrentId();
+        Employee employee = employeeMapper.selectById(empId);
+        if (employee == null) {
+            throw new AccountNotFoundException(MessageConstant.ACCOUNT_NOT_FOUND);
+        }
+
+        //1、校验原密码
+        String oldPassword = DigestUtils.md5DigestAsHex(
+                passwordEditDTO.getOldPassword().getBytes(StandardCharsets.UTF_8));
+        if (!oldPassword.equals(employee.getPassword())) {
+            throw new PasswordEditFailedException(MessageConstant.PASSWORD_EDIT_FAILED);
+        }
+
+        //2、更新为新密码
+        Employee updateEmployee = Employee.builder()
+                .id(empId)
+                .password(DigestUtils.md5DigestAsHex(
+                        passwordEditDTO.getNewPassword().getBytes(StandardCharsets.UTF_8)))
+                .build();
+        employeeMapper.updateById(updateEmployee);
+
+        //3、密码已经变了，该员工原有的令牌全部作废，需要重新登录
+        sessionService.deleteOwnerSessions(RedisConstant.EMP_LOGIN_TOKEN_PREFIX,
+                RedisConstant.EMP_TOKEN_INDEX_PREFIX, empId);
+        log.info("员工{}修改密码成功，其原有登录会话已全部失效", empId);
+    }
 
 }
