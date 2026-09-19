@@ -37,5 +37,11 @@ public class MessageConstant {
     public static final String SECKILL_ALREADY_PUBLISHED = "活动已发布，不能重复发布";
     public static final String SECKILL_ALREADY_ENDED = "活动已经结束，无法发布";
     public static final String SECKILL_ACTIVITY_ON_SALE = "已发布的活动不能删除";
+    public static final String SECKILL_OUT_OF_STOCK = "手慢了，秒杀商品已被抢光";
+    public static final String SECKILL_ALREADY_ORDERED = "每人限抢一份，您已经抢到过该商品";
+    public static final String SECKILL_NOT_PUBLISHED = "秒杀活动尚未开始或已经结束";
+    public static final String SECKILL_PERIOD_ERROR = "当前不在秒杀时间段内";
+    public static final String SECKILL_ORDER_FAILED = "秒杀下单失败，请稍后重试";
+    public static final String SECKILL_DISH_NOT_IN_ACTIVITY = "该菜品不在秒杀活动里";
 }
 

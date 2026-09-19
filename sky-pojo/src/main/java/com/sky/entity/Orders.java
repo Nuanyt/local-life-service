@@ -113,4 +113,7 @@ public class Orders implements Serializable {
 
     //餐具数量状态  1按餐量提供  0选择具体数量
     private Integer tablewareStatus;
+
+    //秒杀活动id，只有秒杀订单才有值；订单超时未支付时靠它回补秒杀库存
+    private Long seckillActivityId;
 }

@@ -1,35 +1,51 @@
 package com.sky.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.github.pagehelper.Page;
 import com.github.pagehelper.PageHelper;
 import com.sky.constant.MessageConstant;
 import com.sky.constant.RedisConstant;
 import com.sky.constant.SeckillConstant;
+import com.sky.context.BaseContext;
 import com.sky.dto.SeckillActivityDTO;
 import com.sky.dto.SeckillDishDTO;
+import com.sky.dto.SeckillOrderDTO;
 import com.sky.dto.SeckillPageQueryDTO;
+import com.sky.entity.AddressBook;
 import com.sky.entity.Dish;
+import com.sky.entity.OrderDetail;
+import com.sky.entity.Orders;
 import com.sky.entity.SeckillActivity;
 import com.sky.entity.SeckillDish;
+import com.sky.exception.OrderBusinessException;
 import com.sky.exception.SeckillBusinessException;
+import com.sky.mapper.AddressBookMapper;
 import com.sky.mapper.DishMapper;
+import com.sky.mapper.OrderDetailMapper;
+import com.sky.mapper.OrderMapper;
 import com.sky.mapper.SeckillActivityMapper;
 import com.sky.mapper.SeckillDishMapper;
 import com.sky.result.PageResult;
 import com.sky.service.SeckillService;
 import com.sky.vo.SeckillActivityVO;
 import com.sky.vo.SeckillDishVO;
+import com.sky.vo.SeckillOrderVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,6 +64,26 @@ public class SeckillServiceImpl implements SeckillService {
     private DishMapper dishMapper;
     @Autowired
     private StringRedisTemplate stringRedisTemplate;
+    @Autowired
+    private OrderMapper orderMapper;
+    @Autowired
+    private OrderDetailMapper orderDetailMapper;
+    @Autowired
+    private AddressBookMapper addressBookMapper;
+
+    /**
+     * 秒杀脚本：判断活动时间、判断库存、判断是否已下单、扣减库存、记录下单用户，
+     * 五步在 Lua 里原子完成，避免并发下的超卖与一人多单
+     * <p>
+     * 启动时读一次，之后复用同一个对象（Redis 会缓存脚本，后续只传 SHA1）
+     */
+    private static final DefaultRedisScript<Long> SECKILL_SCRIPT;
+
+    static {
+        SECKILL_SCRIPT = new DefaultRedisScript<>();
+        SECKILL_SCRIPT.setLocation(new ClassPathResource("lua/seckill.lua"));
+        SECKILL_SCRIPT.setResultType(Long.class);
+    }
 
     /**
      * 新增秒杀活动
@@ -364,5 +400,156 @@ public class SeckillServiceImpl implements SeckillService {
                 throw new SeckillBusinessException(MessageConstant.SECKILL_STOCK_INVALID);
             }
         }
+    }
+
+    /**
+     * 用户端：秒杀下单
+     * <p>
+     * 真正的防并发在 Lua 脚本里完成：判断活动时间 → 判断库存 → 判断是否已下单 →
+     * 扣减库存 → 记下下单用户，五步是原子的；这里只做前置校验和订单落库
+     *
+     * @param seckillOrderDTO
+     * @return
+     */
+    @Override
+    @Transactional
+    public SeckillOrderVO seckillOrder(SeckillOrderDTO seckillOrderDTO) {
+        Long userId = BaseContext.getCurrentId();
+        Long activityId = seckillOrderDTO.getActivityId();
+        Long dishId = seckillOrderDTO.getDishId();
+
+        //1、基础校验，把明显不合法的情况先挡掉，省得白跑一次脚本
+        if (activityId == null || dishId == null) {
+            throw new SeckillBusinessException(MessageConstant.SECKILL_DISH_NOT_IN_ACTIVITY);
+        }
+        SeckillActivity activity = seckillActivityMapper.selectById(activityId);
+        if (activity == null) {
+            throw new SeckillBusinessException(MessageConstant.SECKILL_ACTIVITY_NOT_FOUND);
+        }
+        if (!SeckillConstant.ACTIVITY_PUBLISHED.equals(activity.getStatus())) {
+            throw new SeckillBusinessException(MessageConstant.SECKILL_NOT_PUBLISHED);
+        }
+        LocalDateTime now = LocalDateTime.now();
+        if (now.isBefore(activity.getBeginTime()) || now.isAfter(activity.getEndTime())) {
+            throw new SeckillBusinessException(MessageConstant.SECKILL_PERIOD_ERROR);
+        }
+
+        SeckillDish seckillDish = seckillDishMapper.selectOne(new LambdaQueryWrapper<SeckillDish>()
+                .eq(SeckillDish::getActivityId, activityId)
+                .eq(SeckillDish::getDishId, dishId));
+        if (seckillDish == null) {
+            throw new SeckillBusinessException(MessageConstant.SECKILL_DISH_NOT_IN_ACTIVITY);
+        }
+
+        //2、秒杀订单直接用默认收货地址，前端不用再选一次
+        List<AddressBook> addressBooks = addressBookMapper.list(AddressBook.builder()
+                .userId(userId)
+                .isDefault(1)
+                .build());
+        if (addressBooks == null || addressBooks.isEmpty()) {
+            throw new OrderBusinessException(MessageConstant.ADDRESS_BOOK_IS_NULL);
+        }
+        AddressBook addressBook = addressBooks.get(0);
+
+        //3、跑脚本：库存、一人一单、扣减、记录，一次原子执行完
+        String stockKey = RedisConstant.SECKILL_STOCK_PREFIX + activityId;
+        String orderKey = RedisConstant.SECKILL_ORDER_PREFIX + activityId + ":" + dishId;
+        Long result = stringRedisTemplate.execute(SECKILL_SCRIPT,
+                Arrays.asList(stockKey, orderKey),
+                String.valueOf(dishId),
+                String.valueOf(userId),
+                String.valueOf(activity.getEndTime().atZone(ZoneId.systemDefault()).toEpochSecond()),
+                //当前时间由这里传进去：脚本里不能用 TIME（非确定性命令之后不能执行写命令）
+                String.valueOf(Instant.now().getEpochSecond()));
+
+        //4、按脚本返回码给出对应提示
+        if (result == null) {
+            throw new SeckillBusinessException(MessageConstant.SECKILL_ORDER_FAILED);
+        }
+        if (result.equals(1L)) {
+            throw new SeckillBusinessException(MessageConstant.SECKILL_OUT_OF_STOCK);
+        }
+        if (result.equals(2L)) {
+            throw new SeckillBusinessException(MessageConstant.SECKILL_ALREADY_ORDERED);
+        }
+        if (result.equals(3L)) {
+            throw new SeckillBusinessException(MessageConstant.SECKILL_NOT_PUBLISHED);
+        }
+        if (result.equals(4L)) {
+            throw new SeckillBusinessException(MessageConstant.SECKILL_PERIOD_ERROR);
+        }
+
+        //5、库存已经扣掉了，接着落库；落库失败要把 Redis 里的库存和用户标记还回去，
+        //   否则这份库存就白扣了，用户重新抢还会被判定成「已经下过单」
+        try {
+            return createSeckillOrder(userId, activity, seckillDish, addressBook);
+        } catch (Exception e) {
+            stringRedisTemplate.opsForHash().increment(stockKey, String.valueOf(dishId), 1);
+            stringRedisTemplate.opsForSet().remove(orderKey, String.valueOf(userId));
+            log.error("秒杀订单落库失败，已把Redis库存还回去。userId：{}，活动：{}，菜品：{}",
+                    userId, activityId, dishId, e);
+            throw new SeckillBusinessException(MessageConstant.SECKILL_ORDER_FAILED);
+        }
+    }
+
+    /**
+     * 创建秒杀订单
+     * <p>
+     * 订单里记下活动id（超时未支付时靠它回补库存），明细里存的是秒杀价，一个人只买一份
+     *
+     * @param userId      用户id
+     * @param activity    活动
+     * @param seckillDish 活动菜品
+     * @param addressBook 默认收货地址
+     * @return
+     */
+    private SeckillOrderVO createSeckillOrder(Long userId, SeckillActivity activity,
+                                              SeckillDish seckillDish, AddressBook addressBook) {
+        Dish dish = dishMapper.selectById(seckillDish.getDishId());
+        if (dish == null) {
+            throw new SeckillBusinessException(MessageConstant.SECKILL_DISH_NOT_IN_ACTIVITY);
+        }
+
+        Orders orders = Orders.builder()
+                .number(String.valueOf(System.currentTimeMillis()))
+                .status(Orders.PENDING_PAYMENT)
+                .userId(userId)
+                .addressBookId(addressBook.getId())
+                .orderTime(LocalDateTime.now())
+                .payStatus(Orders.UN_PAID)
+                .amount(seckillDish.getSeckillPrice())
+                .remark("秒杀活动：" + activity.getName())
+                .userName(addressBook.getConsignee())
+                .phone(addressBook.getPhone())
+                .address(addressBook.getProvinceName() + addressBook.getCityName()
+                        + addressBook.getDistrictName() + addressBook.getDetail())
+                .consignee(addressBook.getConsignee())
+                .seckillActivityId(activity.getId())
+                .build();
+        orderMapper.insert(orders);
+
+        OrderDetail orderDetail = OrderDetail.builder()
+                .orderId(orders.getId())
+                .dishId(dish.getId())
+                .name(dish.getName())
+                .image(dish.getImage())
+                .number(1)
+                .amount(seckillDish.getSeckillPrice())
+                .build();
+        orderDetailMapper.insert(orderDetail);
+
+        //数据库里的已售数量同步 +1，后台统计能看到
+        seckillDishMapper.update(null, new LambdaUpdateWrapper<SeckillDish>()
+                .eq(SeckillDish::getId, seckillDish.getId())
+                .setSql("sold = sold + 1"));
+
+        log.info("用户{}秒杀成功，活动：{}，菜品：{}，订单号：{}",
+                userId, activity.getId(), dish.getName(), orders.getNumber());
+
+        return SeckillOrderVO.builder()
+                .orderId(orders.getId())
+                .orderNumber(orders.getNumber())
+                .amount(seckillDish.getSeckillPrice())
+                .build();
     }
 }

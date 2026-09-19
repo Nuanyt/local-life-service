@@ -1,9 +1,11 @@
 package com.sky.service;
 
 import com.sky.dto.SeckillActivityDTO;
+import com.sky.dto.SeckillOrderDTO;
 import com.sky.dto.SeckillPageQueryDTO;
 import com.sky.result.PageResult;
 import com.sky.vo.SeckillActivityVO;
+import com.sky.vo.SeckillOrderVO;
 
 import java.util.List;
 
@@ -71,4 +73,14 @@ public interface SeckillService {
      * @return
      */
     SeckillActivityVO detail(Long id);
+
+    /**
+     * 用户端：秒杀下单
+     * <p>
+     * 库存扣减与一人一单校验在 Lua 脚本里原子完成，这里负责前置校验和订单落库
+     *
+     * @param seckillOrderDTO
+     * @return
+     */
+    SeckillOrderVO seckillOrder(SeckillOrderDTO seckillOrderDTO);
 }

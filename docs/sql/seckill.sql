@@ -62,3 +62,11 @@ SELECT a.id, 77, 1.50, 30, 0, NOW(), NOW()
 FROM `seckill_activity` a
 WHERE a.name = '午后饮料特惠'
   AND NOT EXISTS (SELECT 1 FROM `seckill_dish` d WHERE d.activity_id = a.id AND d.dish_id = 77);
+
+-- ============================================================
+-- Step 13：订单表加一个秒杀活动标记
+-- 秒杀订单落库时会写上活动id，订单超时未支付时可以靠它把秒杀库存补回去
+-- 注意：这条只需要执行一次，重复执行会提示 Duplicate column name，忽略即可
+-- ============================================================
+ALTER TABLE `orders`
+  ADD COLUMN `seckill_activity_id` bigint DEFAULT NULL COMMENT '秒杀活动id，非秒杀订单为NULL';

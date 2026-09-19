@@ -166,6 +166,14 @@ public class RedisConstant {
      */
     public static final String SECKILL_STOCK_PREFIX = "seckill:stock:";
 
+    /**
+     * 秒杀下单用户集合的 Key 前缀，完整 Key 形如 seckill:order:{活动id}:{菜品id}
+     * <p>
+     * 用 Set 保存「已经抢到该菜品」的 userId，脚本里用 SISMEMBER 判断一人一单，天然幂等；
+     * 订单超时未支付时（Step17）会把这个用户从集合里移除，让用户可以重新抢
+     */
+    public static final String SECKILL_ORDER_PREFIX = "seckill:order:";
+
     /* ==================== 过期时间 ==================== */
 
     /**
