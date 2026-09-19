@@ -24,5 +24,11 @@ public class MessageConstant {
     public static final String DISH_BE_RELATED_BY_SETMEAL = "当前菜品关联了套餐,不能删除";
     public static final String ORDER_STATUS_ERROR = "订单状态错误";
     public static final String ORDER_NOT_FOUND = "订单不存在";
+    public static final String COUPON_NOT_FOUND = "优惠券不存在";
+    public static final String COUPON_UNAVAILABLE = "优惠券已停用或不在可领取时间内";
+    public static final String COUPON_ALREADY_RECEIVED = "每人限领一张，您已经领取过该优惠券";
+    public static final String COUPON_OUT_OF_STOCK = "优惠券已被领完";
+    public static final String COUPON_ON_SALE = "启用中的优惠券不能删除";
+    public static final String COUPON_BE_RELATED_BY_USER = "已有用户领取该优惠券，不能删除";
 }
 

@@ -138,6 +138,23 @@ public class RedisConstant {
      */
     public static final Duration EMP_LOGIN_TOKEN_TTL = Duration.ofMinutes(30);
 
+    /* ==================== 优惠券 ==================== */
+
+    /**
+     * 领券幂等标记的 Key 前缀，完整 Key 形如 coupon:receive:{优惠券id}:{用户id}
+     * <p>
+     * 用 SETNX 抢占这个 Key 来拦住「同一用户重复领取」，
+     * 过期时间取优惠券的剩余有效期，券过期后标记也随之释放
+     */
+    public static final String COUPON_RECEIVE_PREFIX = "coupon:receive:";
+
+    /**
+     * 领券标记的兜底过期时间
+     * <p>
+     * 优惠券没有设置结束时间（长期有效）时用它，避免标记永不过期
+     */
+    public static final Duration COUPON_RECEIVE_DEFAULT_TTL = Duration.ofDays(7);
+
     /* ==================== 过期时间 ==================== */
 
     /**
