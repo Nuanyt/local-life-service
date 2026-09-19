@@ -47,15 +47,15 @@ public class SeckillConstant {
      */
     public static final long LOCK_LEASE_SECONDS = 10L;
 
-    /* ==================== 异步下单的队列参数 ==================== */
+    /* ==================== 异步下单的 Stream 参数 ==================== */
 
     /**
-     * 待落库订单队列的容量
+     * 订单消息流里消费组的名字
      * <p>
-     * 队列只是「削峰」用的缓冲区：接口线程只管把消息丢进来就返回，
-     * 消费线程慢慢落库。队列满了说明挤进来的请求已经超出消费能力，直接拒绝比拖垮服务好
+     * 消费组是 Stream 的「进度记录」：消息被哪个消费者取走、有没有确认，都记在组上。
+     * 服务重启后靠它继续从上次的位置消费，不用从头再来
      */
-    public static final int ORDER_QUEUE_CAPACITY = 1024 * 10;
+    public static final String ORDER_STREAM_GROUP = "seckill-order-group";
 
     /**
      * 消费线程一次最多取多少条一起落库
@@ -63,4 +63,21 @@ public class SeckillConstant {
      * 一次事务落一批，比「一条一个事务」少很多次数据库往返
      */
     public static final int ORDER_BATCH_SIZE = 20;
+
+    /**
+     * 轮询间隔（毫秒）：流里暂时没有新消息时，睡这么久再读
+     * <p>
+     * 这里故意不用 XREADGROUP 的 BLOCK 阻塞读：BLOCK 会把这条 Redis 连接占住，
+     * 而 StringRedisTemplate 用的是 Lettuce 的共享连接，占住之后其它所有 Redis 操作都得排队。
+     * 定时轮询效果一样，代价只是每秒几次空查询，可以忽略
+     */
+    public static final long ORDER_POLL_INTERVAL_MILLIS = 200L;
+
+    /**
+     * 启动时最多补处理多少条「已投递但未确认」的消息
+     * <p>
+     * 上次服务挂掉时，可能有消息已经取走但还没落库、没 ACK。
+     * 启动时先把这些补上，兜住重启丢单的问题
+     */
+    public static final int ORDER_PENDING_MAX = 1000;
 }

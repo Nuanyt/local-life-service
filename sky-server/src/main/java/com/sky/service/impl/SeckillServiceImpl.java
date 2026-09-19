@@ -43,13 +43,25 @@ import org.redisson.api.RedissonClient;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.data.domain.Range;
+import org.springframework.data.redis.connection.stream.Consumer;
+import org.springframework.data.redis.connection.stream.MapRecord;
+import org.springframework.data.redis.connection.stream.PendingMessage;
+import org.springframework.data.redis.connection.stream.PendingMessages;
+import org.springframework.data.redis.connection.stream.ReadOffset;
+import org.springframework.data.redis.connection.stream.RecordId;
+import org.springframework.data.redis.connection.stream.StreamOffset;
+import org.springframework.data.redis.connection.stream.StreamReadOptions;
+import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.lang.management.ManagementFactory;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -59,8 +71,6 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -89,19 +99,15 @@ public class SeckillServiceImpl implements SeckillService {
     private TransactionTemplate transactionTemplate;
 
     /**
-     * 待落库的秒杀订单队列
-     * <p>
-     * 接口线程只管把消息丢进来就返回，真正的落库交给下面的消费线程。
-     * 这是进程内的内存队列，容量有限：满了就直接拒绝新请求，宁可提示用户重试，
-     * 也别让请求一直堆在内存里把服务拖垮
-     */
-    private static final BlockingQueue<SeckillOrderMessage> ORDER_QUEUE =
-            new LinkedBlockingQueue<>(SeckillConstant.ORDER_QUEUE_CAPACITY);
-
-    /**
      * 消费线程，在 @PostConstruct 里启动
      */
     private SeckillOrderHandler orderHandler;
+
+    /**
+     * 本实例在消费组里的名字，用进程号拼，多实例部署时不至于重名
+     */
+    private static final String CONSUMER_NAME =
+            "consumer-" + ManagementFactory.getRuntimeMXBean().getName().split("@")[0];
 
     /**
      * 秒杀脚本：判断活动时间、判断库存、判断是否已下单、扣减库存、记录下单用户，
@@ -442,12 +448,11 @@ public class SeckillServiceImpl implements SeckillService {
      * 五步原子完成，把绝大多数并发请求挡在 Redis 里，根本不碰数据库
      * 2、Redisson 分布式锁——保证「跑脚本 + 投递消息」这段串行，
      * 防止同一个用户的并发请求把重复消息投进队列（多实例部署下本地锁做不到）
-     * 3、内存队列 + 后台线程——抢到之后只把订单消息丢进队列就返回，
-     * 落库交给消费线程批量处理。接口的响应时间从「等落库」变成「只入队」，
-     * 秒杀这种瞬时高并发场景下，这一步是响应时间能不能降下来的关键
+     * 3、Redis Stream + 后台线程——抢到之后，Lua 脚本顺手把订单消息 XADD 进 Stream 就返回，
+     * 落库交给消费线程按消费组慢慢处理。接口的响应时间从「等落库」变成「只投递」
      * <p>
-     * 队列的局限：它是进程内的内存队列，服务一挂，队列里没落库的消息就丢了；
-     * 而且多个实例各有各的队列，没法统一排队 —— 这是 Step16 换成 Redis Stream 的原因
+     * 为什么用 Stream 而不是内存队列：消息存在 Redis 里，服务重启不丢（启动时从 pending
+     * 列表补处理），多实例也能共用同一个队列统一排队 —— 这是 Step15 内存队列做不到的
      *
      * @param seckillOrderDTO
      * @return 抢购结果。queued 为 true 表示已抢到、订单正在生成
@@ -508,18 +513,27 @@ public class SeckillServiceImpl implements SeckillService {
         }
 
         try {
-            //4、跑脚本：库存、一人一单、扣减、记录，一次原子执行完
+            //4、先把订单消息组装好：订单号在这里定下来，用户拿着它就能查到订单，不用等落库完成
+            SeckillOrderMessage message = buildMessage(userId, activity, seckillDish, dishId, addressBook);
+
+            //5、跑脚本：判断活动是否结束、判断库存、判断一人一单、扣库存、记用户、投递消息，
+            //   六步一次原子执行完。投递消息和扣库存绑在一起，不会出现「扣了库存却没订单」
             String stockKey = RedisConstant.SECKILL_STOCK_PREFIX + activityId;
             String orderKey = RedisConstant.SECKILL_ORDER_PREFIX + activityId + ":" + dishId;
-            Long result = stringRedisTemplate.execute(SECKILL_SCRIPT,
-                    Arrays.asList(stockKey, orderKey),
-                    String.valueOf(dishId),
-                    String.valueOf(userId),
-                    String.valueOf(activity.getEndTime().atZone(ZoneId.systemDefault()).toEpochSecond()),
-                    //当前时间由这里传进去：脚本里不能用 TIME（非确定性命令之后不能执行写命令）
-                    String.valueOf(Instant.now().getEpochSecond()));
+            List<String> argv = new ArrayList<>();
+            argv.add(String.valueOf(dishId));
+            argv.add(String.valueOf(userId));
+            argv.add(String.valueOf(activity.getEndTime().atZone(ZoneId.systemDefault()).toEpochSecond()));
+            //当前时间由这里传进去：脚本里不能用 TIME（非确定性命令之后不能执行写命令）
+            argv.add(String.valueOf(Instant.now().getEpochSecond()));
+            //剩下的都是订单消息的 field/value，脚本按原顺序写进 Stream
+            argv.addAll(toStreamFields(message));
 
-            //5、按脚本返回码给出对应提示。这里直接往外抛，不会走到下面的库存回补
+            Long result = stringRedisTemplate.execute(SECKILL_SCRIPT,
+                    Arrays.asList(stockKey, orderKey, RedisConstant.SECKILL_STREAM_KEY),
+                    argv.toArray());
+
+            //6、按脚本返回码给出对应提示
             if (result == null) {
                 throw new SeckillBusinessException(MessageConstant.SECKILL_ORDER_FAILED);
             }
@@ -536,31 +550,7 @@ public class SeckillServiceImpl implements SeckillService {
                 throw new SeckillBusinessException(MessageConstant.SECKILL_PERIOD_ERROR);
             }
 
-            //6、抢到了，组装消息丢进队列就返回，落库交给消费线程
-            SeckillOrderMessage message = SeckillOrderMessage.builder()
-                    .userId(userId)
-                    .activityId(activityId)
-                    .activityName(activity.getName())
-                    .seckillDishId(seckillDish.getId())
-                    .dishId(dishId)
-                    .seckillPrice(seckillDish.getSeckillPrice())
-                    .addressBookId(addressBook.getId())
-                    .consignee(addressBook.getConsignee())
-                    .phone(addressBook.getPhone())
-                    .address(addressBook.getProvinceName() + addressBook.getCityName()
-                            + addressBook.getDistrictName() + addressBook.getDetail())
-                    //订单号在这里先定下来：用户拿着它就能查到订单，不用等落库完成
-                    .orderNumber(IdWorker.getIdStr())
-                    .build();
-
-            if (!ORDER_QUEUE.offer(message)) {
-                //队列满了：库存已经扣掉，必须还回去，否则这份库存就永远卖不出去了
-                stringRedisTemplate.opsForHash().increment(stockKey, String.valueOf(dishId), 1);
-                stringRedisTemplate.opsForSet().remove(orderKey, String.valueOf(userId));
-                log.warn("秒杀订单队列已满，已回补Redis库存。userId：{}，活动：{}", userId, activityId);
-                throw new SeckillBusinessException(MessageConstant.SECKILL_QUEUE_FULL);
-            }
-
+            //7、抢到了：消息已经在 Stream 里，直接返回订单号，落库交给消费线程
             return SeckillOrderVO.builder()
                     .orderNumber(message.getOrderNumber())
                     .amount(seckillDish.getSeckillPrice())
@@ -577,26 +567,190 @@ public class SeckillServiceImpl implements SeckillService {
     /* ==================== 异步落库 ==================== */
 
     /**
-     * 应用启动时把消费线程拉起来
+     * 秒杀下单消息的 field 名，组装与解析两边共用，避免写错字符串
+     */
+    private static final String FIELD_USER_ID = "userId";
+    private static final String FIELD_ACTIVITY_ID = "activityId";
+    private static final String FIELD_ACTIVITY_NAME = "activityName";
+    private static final String FIELD_SECKILL_DISH_ID = "seckillDishId";
+    private static final String FIELD_DISH_ID = "dishId";
+    private static final String FIELD_SECKILL_PRICE = "seckillPrice";
+    private static final String FIELD_ADDRESS_ID = "addressBookId";
+    private static final String FIELD_CONSIGNEE = "consignee";
+    private static final String FIELD_PHONE = "phone";
+    private static final String FIELD_ADDRESS = "address";
+    private static final String FIELD_ORDER_NUMBER = "orderNumber";
+
+    /**
+     * 应用启动时：建好消费组 → 补处理上次没落库的消息 → 拉起消费线程
      */
     @PostConstruct
     public void startOrderHandler() {
+        createStreamGroup();
+        recoverPendingMessages();
         orderHandler = new SeckillOrderHandler();
         orderHandler.start();
-        log.info("秒杀订单消费线程已启动，队列容量：{}", SeckillConstant.ORDER_QUEUE_CAPACITY);
+        log.info("秒杀订单消费线程已启动，消费组：{}，消费者：{}",
+                SeckillConstant.ORDER_STREAM_GROUP, CONSUMER_NAME);
+    }
+
+    /**
+     * 创建消费组
+     * <p>
+     * MKSTREAM 的意思是「流不存在就顺手建一个」，省得第一次下单时因为没有消费者而报错。
+     * 组已经存在（服务重启）时会报错，忽略即可
+     */
+    private void createStreamGroup() {
+        try {
+            stringRedisTemplate.execute((RedisCallback<Object>) connection -> {
+                connection.streamCommands().xGroupCreate(
+                        RedisConstant.SECKILL_STREAM_KEY.getBytes(StandardCharsets.UTF_8),
+                        SeckillConstant.ORDER_STREAM_GROUP, ReadOffset.latest(), true);
+                return null;
+            });
+        } catch (Exception e) {
+            //绝大多数情况是消费组已经存在（服务重启），直接复用即可
+            log.info("秒杀消费组已存在，直接复用：{}", SeckillConstant.ORDER_STREAM_GROUP);
+        }
+    }
+
+    /**
+     * 补处理「已投递但未确认」的消息
+     * <p>
+     * 上次服务挂掉时，可能有一批消息已经被消费线程取走，还没来得及落库（或落库了还没 ACK）。
+     * 这些消息一直挂在 pending 列表里，重启后如果不处理就真的丢单了。
+     * 这里在启动阶段先把它们捞出来重新落库，再统一 ACK 掉
+     */
+    private void recoverPendingMessages() {
+        //按消费组维度查 pending，不管当初是分给哪个消费者的
+        PendingMessages pending = stringRedisTemplate.opsForStream().pending(
+                RedisConstant.SECKILL_STREAM_KEY, SeckillConstant.ORDER_STREAM_GROUP,
+                Range.closed("-", "+"), SeckillConstant.ORDER_PENDING_MAX);
+        if (pending == null || pending.isEmpty()) {
+            return;
+        }
+
+        List<SeckillOrderMessage> messages = new ArrayList<>();
+        List<RecordId> ids = new ArrayList<>();
+        for (PendingMessage pendingMessage : pending) {
+            RecordId id = pendingMessage.getId();
+            //用消息的 ID 把它从流里原样读出来
+            List<MapRecord<String, Object, Object>> records = stringRedisTemplate.opsForStream()
+                    .range(RedisConstant.SECKILL_STREAM_KEY, Range.closed(id.getValue(), id.getValue()));
+            if (records != null && !records.isEmpty()) {
+                messages.add(toMessage(records.get(0).getValue()));
+            }
+            //读不到的（比如被 MAXLEN 裁掉了）也一并确认掉，别让它永远留在 pending 里
+            ids.add(id);
+        }
+
+        log.info("启动补偿：发现 {} 条未确认的秒杀订单消息", messages.size());
+        for (int i = 0; i < messages.size(); i += SeckillConstant.ORDER_BATCH_SIZE) {
+            saveOrderBatch(messages.subList(i,
+                    Math.min(i + SeckillConstant.ORDER_BATCH_SIZE, messages.size())));
+        }
+        stringRedisTemplate.opsForStream().acknowledge(RedisConstant.SECKILL_STREAM_KEY,
+                SeckillConstant.ORDER_STREAM_GROUP, ids.toArray(new RecordId[0]));
     }
 
     /**
      * 应用关闭时让消费线程退出
      * <p>
-     * 这里是打断 take() 的阻塞。队列里还没落库的消息会丢，属于内存队列的固有缺陷，
-     * Step16 换成 Redis Stream 之后消息就持久化了，重启也能从 pending 列表里捞回来
+     * 已经投递进 Stream 但还没落库的消息不会丢：它们会留在 pending 列表里，
+     * 下次启动时由 recoverPendingMessages() 补上
      */
     @PreDestroy
     public void stopOrderHandler() {
         if (orderHandler != null) {
             orderHandler.interrupt();
         }
+    }
+
+    /**
+     * 组装待投递的订单消息
+     * <p>
+     * 落库要用到的信息都在这儿带齐了，消费线程不用再回头查活动和地址
+     */
+    private SeckillOrderMessage buildMessage(Long userId, SeckillActivity activity,
+                                             SeckillDish seckillDish, Long dishId, AddressBook addressBook) {
+        return SeckillOrderMessage.builder()
+                .userId(userId)
+                .activityId(activity.getId())
+                .activityName(activity.getName())
+                .seckillDishId(seckillDish.getId())
+                .dishId(dishId)
+                .seckillPrice(seckillDish.getSeckillPrice())
+                .addressBookId(addressBook.getId())
+                .consignee(addressBook.getConsignee())
+                .phone(addressBook.getPhone())
+                .address(str(addressBook.getProvinceName()) + str(addressBook.getCityName())
+                        + str(addressBook.getDistrictName()) + str(addressBook.getDetail()))
+                .orderNumber(IdWorker.getIdStr())
+                .build();
+    }
+
+    /**
+     * 把消息拍平成 Stream 的 field/value 列表，脚本里原样写进消息体
+     */
+    private List<String> toStreamFields(SeckillOrderMessage message) {
+        List<String> fields = new ArrayList<>();
+        fields.add(FIELD_USER_ID);
+        fields.add(str(message.getUserId()));
+        fields.add(FIELD_ACTIVITY_ID);
+        fields.add(str(message.getActivityId()));
+        fields.add(FIELD_ACTIVITY_NAME);
+        fields.add(str(message.getActivityName()));
+        fields.add(FIELD_SECKILL_DISH_ID);
+        fields.add(str(message.getSeckillDishId()));
+        fields.add(FIELD_DISH_ID);
+        fields.add(str(message.getDishId()));
+        fields.add(FIELD_SECKILL_PRICE);
+        fields.add(message.getSeckillPrice() == null ? "0" : message.getSeckillPrice().toPlainString());
+        fields.add(FIELD_ADDRESS_ID);
+        fields.add(str(message.getAddressBookId()));
+        fields.add(FIELD_CONSIGNEE);
+        fields.add(str(message.getConsignee()));
+        fields.add(FIELD_PHONE);
+        fields.add(str(message.getPhone()));
+        fields.add(FIELD_ADDRESS);
+        fields.add(str(message.getAddress()));
+        fields.add(FIELD_ORDER_NUMBER);
+        fields.add(str(message.getOrderNumber()));
+        return fields;
+    }
+
+    /**
+     * 从 Stream 的消息体还原成订单消息
+     */
+    private SeckillOrderMessage toMessage(Map<Object, Object> value) {
+        return SeckillOrderMessage.builder()
+                .userId(longValue(value, FIELD_USER_ID))
+                .activityId(longValue(value, FIELD_ACTIVITY_ID))
+                .activityName(str(value.get(FIELD_ACTIVITY_NAME)))
+                .seckillDishId(longValue(value, FIELD_SECKILL_DISH_ID))
+                .dishId(longValue(value, FIELD_DISH_ID))
+                .seckillPrice(new BigDecimal(str(value.get(FIELD_SECKILL_PRICE))))
+                .addressBookId(longValue(value, FIELD_ADDRESS_ID))
+                .consignee(str(value.get(FIELD_CONSIGNEE)))
+                .phone(str(value.get(FIELD_PHONE)))
+                .address(str(value.get(FIELD_ADDRESS)))
+                .orderNumber(str(value.get(FIELD_ORDER_NUMBER)))
+                .build();
+    }
+
+    /**
+     * 对象转字符串，null 转空串，避免拼出 "null" 这种地址
+     */
+    private static String str(Object value) {
+        return value == null ? "" : String.valueOf(value);
+    }
+
+    /**
+     * 取消息里的数字字段，取不到就返回 null
+     */
+    private static Long longValue(Map<Object, Object> value, String field) {
+        Object v = value.get(field);
+        return v == null ? null : Long.valueOf(v.toString());
     }
 
     /**
@@ -641,7 +795,7 @@ public class SeckillServiceImpl implements SeckillService {
      * 秒杀订单落库的消费线程
      * <p>
      * 只用一个线程：落库的瓶颈在数据库，堆线程反而会把数据库压垮。
-     * 单个线程 + 批量提交，已经把接口的响应时间从「等落库」降成了「只入队」
+     * 单个线程 + 批量提交，已经把接口的响应时间从「等落库」降成了「只投递」
      */
     private class SeckillOrderHandler extends Thread {
 
@@ -655,13 +809,30 @@ public class SeckillServiceImpl implements SeckillService {
         public void run() {
             while (!isInterrupted()) {
                 try {
-                    //队列空就阻塞在这儿，不空转烧 CPU
-                    SeckillOrderMessage first = ORDER_QUEUE.take();
-                    List<SeckillOrderMessage> batch = new ArrayList<>(SeckillConstant.ORDER_BATCH_SIZE);
-                    batch.add(first);
-                    //顺手把此刻正在排队的都取出来，攒成一批一起落库
-                    ORDER_QUEUE.drainTo(batch, SeckillConstant.ORDER_BATCH_SIZE - 1);
+                    //按消费组读消息：'>' 表示只取还没投递过的新消息，读过的不会重复给
+                    List<MapRecord<String, Object, Object>> records = stringRedisTemplate.opsForStream()
+                            .read(Consumer.from(SeckillConstant.ORDER_STREAM_GROUP, CONSUMER_NAME),
+                                    StreamReadOptions.empty().count(SeckillConstant.ORDER_BATCH_SIZE),
+                                    StreamOffset.create(RedisConstant.SECKILL_STREAM_KEY,
+                                            ReadOffset.lastConsumed()));
+                    if (records == null || records.isEmpty()) {
+                        //暂时没消息，睡一会儿再读，不空转烧 CPU
+                        Thread.sleep(SeckillConstant.ORDER_POLL_INTERVAL_MILLIS);
+                        continue;
+                    }
+
+                    List<SeckillOrderMessage> batch = new ArrayList<>(records.size());
+                    RecordId[] ids = new RecordId[records.size()];
+                    for (int i = 0; i < records.size(); i++) {
+                        batch.add(toMessage(records.get(i).getValue()));
+                        ids[i] = records.get(i).getId();
+                    }
+
                     saveOrderBatch(batch);
+                    //落库完成就确认掉；失败的已经在 saveOrderBatch 里回补过 Redis 库存，
+                    //再确认一次是为了不让它一直挂在 pending 列表里被反复补处理
+                    stringRedisTemplate.opsForStream().acknowledge(RedisConstant.SECKILL_STREAM_KEY,
+                            SeckillConstant.ORDER_STREAM_GROUP, ids);
                 } catch (InterruptedException e) {
                     //停机时会走到这里：把中断标记还原，让循环条件自己跳出
                     Thread.currentThread().interrupt();

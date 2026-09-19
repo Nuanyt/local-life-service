@@ -175,6 +175,15 @@ public class RedisConstant {
     public static final String SECKILL_ORDER_PREFIX = "seckill:order:";
 
     /**
+     * 秒杀订单消息流的 Key
+     * <p>
+     * 抢购成功后，Lua 脚本把订单消息 XADD 进这个 Stream，后台线程再慢慢落库。
+     * 用 Stream 而不是内存队列：消息存在 Redis 里，服务重启不会丢，
+     * 多个实例也能共用同一个队列排队消费
+     */
+    public static final String SECKILL_STREAM_KEY = "seckill:stream:orders";
+
+    /**
      * 秒杀下单分布式锁的 Key 前缀，完整 Key 形如 lock:seckill:{活动id}:{菜品id}:{用户id}
      * <p>
      * 锁按「活动 + 菜品 + 用户」维度分，同一个用户抢同一道菜才会排队，
