@@ -32,6 +32,8 @@ import com.sky.vo.SeckillActivityVO;
 import com.sky.vo.SeckillDishVO;
 import com.sky.vo.SeckillOrderVO;
 import lombok.extern.slf4j.Slf4j;
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
@@ -39,6 +41,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -49,6 +52,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -70,6 +74,10 @@ public class SeckillServiceImpl implements SeckillService {
     private OrderDetailMapper orderDetailMapper;
     @Autowired
     private AddressBookMapper addressBookMapper;
+    @Autowired
+    private RedissonClient redissonClient;
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     /**
      * 秒杀脚本：判断活动时间、判断库存、判断是否已下单、扣减库存、记录下单用户，
@@ -405,14 +413,22 @@ public class SeckillServiceImpl implements SeckillService {
     /**
      * 用户端：秒杀下单
      * <p>
-     * 真正的防并发在 Lua 脚本里完成：判断活动时间 → 判断库存 → 判断是否已下单 →
-     * 扣减库存 → 记下下单用户，五步是原子的；这里只做前置校验和订单落库
+     * 防并发一共两层：
+     * 1、Lua 脚本是主力——判断活动时间、判断库存、判断是否已下单、扣减库存、记录下单用户，
+     * 五步原子完成，把绝大多数并发请求挡在 Redis 里，根本不碰数据库
+     * 2、Redisson 分布式锁做兜底——把「跑脚本 + 订单落库」这段串起来。
+     * 为什么要锁：脚本放行之后、订单落库之前有一段窗口，同一用户并发打进来可能出现
+     * 两个线程都以为自己是第一个，最后多落一条订单；而且落库失败要回补 Redis 库存，
+     * 并发下这个回补动作也需要被串起来
+     * <p>
+     * 锁的粒度是「活动 + 菜品 + 用户」：只有同一个用户抢同一道菜才会排队，不同用户互不影响。
+     * 这里用 Redisson 而不是 synchronized：本地锁只能锁住单个 JVM，服务一扩成多实例就失效了
+     * （自研的 Redis 锁写法见 {@code SimpleRedisLock}，作为演进对照保留）
      *
      * @param seckillOrderDTO
      * @return
      */
     @Override
-    @Transactional
     public SeckillOrderVO seckillOrder(SeckillOrderDTO seckillOrderDTO) {
         Long userId = BaseContext.getCurrentId();
         Long activityId = seckillOrderDTO.getActivityId();
@@ -451,44 +467,71 @@ public class SeckillServiceImpl implements SeckillService {
         }
         AddressBook addressBook = addressBooks.get(0);
 
-        //3、跑脚本：库存、一人一单、扣减、记录，一次原子执行完
-        String stockKey = RedisConstant.SECKILL_STOCK_PREFIX + activityId;
-        String orderKey = RedisConstant.SECKILL_ORDER_PREFIX + activityId + ":" + dishId;
-        Long result = stringRedisTemplate.execute(SECKILL_SCRIPT,
-                Arrays.asList(stockKey, orderKey),
-                String.valueOf(dishId),
-                String.valueOf(userId),
-                String.valueOf(activity.getEndTime().atZone(ZoneId.systemDefault()).toEpochSecond()),
-                //当前时间由这里传进去：脚本里不能用 TIME（非确定性命令之后不能执行写命令）
-                String.valueOf(Instant.now().getEpochSecond()));
-
-        //4、按脚本返回码给出对应提示
-        if (result == null) {
-            throw new SeckillBusinessException(MessageConstant.SECKILL_ORDER_FAILED);
-        }
-        if (result.equals(1L)) {
-            throw new SeckillBusinessException(MessageConstant.SECKILL_OUT_OF_STOCK);
-        }
-        if (result.equals(2L)) {
-            throw new SeckillBusinessException(MessageConstant.SECKILL_ALREADY_ORDERED);
-        }
-        if (result.equals(3L)) {
-            throw new SeckillBusinessException(MessageConstant.SECKILL_NOT_PUBLISHED);
-        }
-        if (result.equals(4L)) {
-            throw new SeckillBusinessException(MessageConstant.SECKILL_PERIOD_ERROR);
-        }
-
-        //5、库存已经扣掉了，接着落库；落库失败要把 Redis 里的库存和用户标记还回去，
-        //   否则这份库存就白扣了，用户重新抢还会被判定成「已经下过单」
+        //3、加分布式锁，锁住「跑脚本 + 落库」这一段
+        String lockKey = RedisConstant.LOCK_SECKILL_PREFIX + activityId + ":" + dishId + ":" + userId;
+        RLock lock = redissonClient.getLock(lockKey);
+        boolean locked;
         try {
-            return createSeckillOrder(userId, activity, seckillDish, addressBook);
-        } catch (Exception e) {
-            stringRedisTemplate.opsForHash().increment(stockKey, String.valueOf(dishId), 1);
-            stringRedisTemplate.opsForSet().remove(orderKey, String.valueOf(userId));
-            log.error("秒杀订单落库失败，已把Redis库存还回去。userId：{}，活动：{}，菜品：{}",
-                    userId, activityId, dishId, e);
-            throw new SeckillBusinessException(MessageConstant.SECKILL_ORDER_FAILED);
+            //最多等 2 秒，拿到之后最多持有 10 秒；业务跑完会主动释放，10 秒只是兜底
+            locked = lock.tryLock(SeckillConstant.LOCK_WAIT_SECONDS,
+                    SeckillConstant.LOCK_LEASE_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new SeckillBusinessException(MessageConstant.SECKILL_LOCK_BUSY);
+        }
+        if (!locked) {
+            throw new SeckillBusinessException(MessageConstant.SECKILL_LOCK_BUSY);
+        }
+
+        try {
+            //4、跑脚本：库存、一人一单、扣减、记录，一次原子执行完
+            String stockKey = RedisConstant.SECKILL_STOCK_PREFIX + activityId;
+            String orderKey = RedisConstant.SECKILL_ORDER_PREFIX + activityId + ":" + dishId;
+            Long result = stringRedisTemplate.execute(SECKILL_SCRIPT,
+                    Arrays.asList(stockKey, orderKey),
+                    String.valueOf(dishId),
+                    String.valueOf(userId),
+                    String.valueOf(activity.getEndTime().atZone(ZoneId.systemDefault()).toEpochSecond()),
+                    //当前时间由这里传进去：脚本里不能用 TIME（非确定性命令之后不能执行写命令）
+                    String.valueOf(Instant.now().getEpochSecond()));
+
+            //5、按脚本返回码给出对应提示。这里直接往外抛，不会走到下面的库存补偿
+            if (result == null) {
+                throw new SeckillBusinessException(MessageConstant.SECKILL_ORDER_FAILED);
+            }
+            if (result.equals(1L)) {
+                throw new SeckillBusinessException(MessageConstant.SECKILL_OUT_OF_STOCK);
+            }
+            if (result.equals(2L)) {
+                throw new SeckillBusinessException(MessageConstant.SECKILL_ALREADY_ORDERED);
+            }
+            if (result.equals(3L)) {
+                throw new SeckillBusinessException(MessageConstant.SECKILL_NOT_PUBLISHED);
+            }
+            if (result.equals(4L)) {
+                throw new SeckillBusinessException(MessageConstant.SECKILL_PERIOD_ERROR);
+            }
+
+            //6、库存已经扣掉了，接着落库。
+            //   事务用编程式显式包住，是为了让「释放锁」发生在「事务提交」之后——
+            //   如果锁在事务里释放，会出现锁已经放了、事务还没提交，别人拿到锁读到旧数据的窗口
+            try {
+                return transactionTemplate.execute(status ->
+                        createSeckillOrder(userId, activity, seckillDish, addressBook));
+            } catch (Exception e) {
+                //落库失败要把 Redis 里的库存和用户标记还回去，
+                //否则这份库存就白扣了，用户重新抢还会被判定成「已经下过单」
+                stringRedisTemplate.opsForHash().increment(stockKey, String.valueOf(dishId), 1);
+                stringRedisTemplate.opsForSet().remove(orderKey, String.valueOf(userId));
+                log.error("秒杀订单落库失败，已把Redis库存还回去。userId：{}，活动：{}，菜品：{}",
+                        userId, activityId, dishId, e);
+                throw new SeckillBusinessException(MessageConstant.SECKILL_ORDER_FAILED);
+            }
+        } finally {
+            //只释放自己加的锁，避免把别人的锁解掉
+            if (lock.isHeldByCurrentThread()) {
+                lock.unlock();
+            }
         }
     }
 

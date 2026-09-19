@@ -174,6 +174,14 @@ public class RedisConstant {
      */
     public static final String SECKILL_ORDER_PREFIX = "seckill:order:";
 
+    /**
+     * 秒杀下单分布式锁的 Key 前缀，完整 Key 形如 lock:seckill:{活动id}:{菜品id}:{用户id}
+     * <p>
+     * 锁按「活动 + 菜品 + 用户」维度分，同一个用户抢同一道菜才会排队，
+     * 不同用户之间互不影响，锁的冲突面尽量小
+     */
+    public static final String LOCK_SECKILL_PREFIX = "lock:seckill:";
+
     /* ==================== 过期时间 ==================== */
 
     /**

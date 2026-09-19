@@ -33,4 +33,17 @@ public class SeckillConstant {
      * 已结束
      */
     public static final Integer STATUS_ENDED = 2;
+
+    /* ==================== 下单锁的参数 ==================== */
+
+    /**
+     * 抢锁最多等待的秒数：等不到就提示"手速太快"，不无限期挂着线程
+     */
+    public static final long LOCK_WAIT_SECONDS = 2L;
+
+    /**
+     * 锁的持有时间（秒）：业务跑完会主动释放，这里只是兜底，
+     * 万一释放失败（比如进程被 kill），锁最多 10 秒后自动过期，不会一直锁着
+     */
+    public static final long LOCK_LEASE_SECONDS = 10L;
 }
