@@ -30,4 +30,7 @@ public class SeckillOrderVO implements Serializable {
 
     @ApiModelProperty("秒杀价，也就是该订单的应付金额")
     private BigDecimal amount;
+
+    @ApiModelProperty("是否还在排队落库：true 表示抢到了、订单正在生成，前端提示用户稍后到订单列表查看")
+    private Boolean queued;
 }

@@ -44,5 +44,6 @@ public class MessageConstant {
     public static final String SECKILL_ORDER_FAILED = "秒杀下单失败，请稍后重试";
     public static final String SECKILL_DISH_NOT_IN_ACTIVITY = "该菜品不在秒杀活动里";
     public static final String SECKILL_LOCK_BUSY = "排队的人有点多，请稍后再试";
+    public static final String SECKILL_QUEUE_FULL = "当前抢购人数过多，请稍后再试";
 }
 

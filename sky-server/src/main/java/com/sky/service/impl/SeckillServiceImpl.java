@@ -1,7 +1,11 @@
 package com.sky.service.impl;
 
+import javax.annotation.PostConstruct;
+import javax.annotation.PreDestroy;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.github.pagehelper.Page;
 import com.github.pagehelper.PageHelper;
 import com.sky.constant.MessageConstant;
@@ -31,6 +35,8 @@ import com.sky.service.SeckillService;
 import com.sky.vo.SeckillActivityVO;
 import com.sky.vo.SeckillDishVO;
 import com.sky.vo.SeckillOrderVO;
+import lombok.Builder;
+import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
@@ -43,6 +49,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -52,6 +59,8 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -78,6 +87,21 @@ public class SeckillServiceImpl implements SeckillService {
     private RedissonClient redissonClient;
     @Autowired
     private TransactionTemplate transactionTemplate;
+
+    /**
+     * 待落库的秒杀订单队列
+     * <p>
+     * 接口线程只管把消息丢进来就返回，真正的落库交给下面的消费线程。
+     * 这是进程内的内存队列，容量有限：满了就直接拒绝新请求，宁可提示用户重试，
+     * 也别让请求一直堆在内存里把服务拖垮
+     */
+    private static final BlockingQueue<SeckillOrderMessage> ORDER_QUEUE =
+            new LinkedBlockingQueue<>(SeckillConstant.ORDER_QUEUE_CAPACITY);
+
+    /**
+     * 消费线程，在 @PostConstruct 里启动
+     */
+    private SeckillOrderHandler orderHandler;
 
     /**
      * 秒杀脚本：判断活动时间、判断库存、判断是否已下单、扣减库存、记录下单用户，
@@ -411,22 +435,22 @@ public class SeckillServiceImpl implements SeckillService {
     }
 
     /**
-     * 用户端：秒杀下单
+     * 用户端：秒杀下单（异步）
      * <p>
-     * 防并发一共两层：
-     * 1、Lua 脚本是主力——判断活动时间、判断库存、判断是否已下单、扣减库存、记录下单用户，
+     * 三层处理，各管一段：
+     * 1、Lua 脚本——判断活动时间、判断库存、判断是否已下单、扣减库存、记录下单用户，
      * 五步原子完成，把绝大多数并发请求挡在 Redis 里，根本不碰数据库
-     * 2、Redisson 分布式锁做兜底——把「跑脚本 + 订单落库」这段串起来。
-     * 为什么要锁：脚本放行之后、订单落库之前有一段窗口，同一用户并发打进来可能出现
-     * 两个线程都以为自己是第一个，最后多落一条订单；而且落库失败要回补 Redis 库存，
-     * 并发下这个回补动作也需要被串起来
+     * 2、Redisson 分布式锁——保证「跑脚本 + 投递消息」这段串行，
+     * 防止同一个用户的并发请求把重复消息投进队列（多实例部署下本地锁做不到）
+     * 3、内存队列 + 后台线程——抢到之后只把订单消息丢进队列就返回，
+     * 落库交给消费线程批量处理。接口的响应时间从「等落库」变成「只入队」，
+     * 秒杀这种瞬时高并发场景下，这一步是响应时间能不能降下来的关键
      * <p>
-     * 锁的粒度是「活动 + 菜品 + 用户」：只有同一个用户抢同一道菜才会排队，不同用户互不影响。
-     * 这里用 Redisson 而不是 synchronized：本地锁只能锁住单个 JVM，服务一扩成多实例就失效了
-     * （自研的 Redis 锁写法见 {@code SimpleRedisLock}，作为演进对照保留）
+     * 队列的局限：它是进程内的内存队列，服务一挂，队列里没落库的消息就丢了；
+     * 而且多个实例各有各的队列，没法统一排队 —— 这是 Step16 换成 Redis Stream 的原因
      *
      * @param seckillOrderDTO
-     * @return
+     * @return 抢购结果。queued 为 true 表示已抢到、订单正在生成
      */
     @Override
     public SeckillOrderVO seckillOrder(SeckillOrderDTO seckillOrderDTO) {
@@ -467,7 +491,7 @@ public class SeckillServiceImpl implements SeckillService {
         }
         AddressBook addressBook = addressBooks.get(0);
 
-        //3、加分布式锁，锁住「跑脚本 + 落库」这一段
+        //3、加分布式锁，锁住「跑脚本 + 投递消息」这一段
         String lockKey = RedisConstant.LOCK_SECKILL_PREFIX + activityId + ":" + dishId + ":" + userId;
         RLock lock = redissonClient.getLock(lockKey);
         boolean locked;
@@ -495,7 +519,7 @@ public class SeckillServiceImpl implements SeckillService {
                     //当前时间由这里传进去：脚本里不能用 TIME（非确定性命令之后不能执行写命令）
                     String.valueOf(Instant.now().getEpochSecond()));
 
-            //5、按脚本返回码给出对应提示。这里直接往外抛，不会走到下面的库存补偿
+            //5、按脚本返回码给出对应提示。这里直接往外抛，不会走到下面的库存回补
             if (result == null) {
                 throw new SeckillBusinessException(MessageConstant.SECKILL_ORDER_FAILED);
             }
@@ -512,21 +536,36 @@ public class SeckillServiceImpl implements SeckillService {
                 throw new SeckillBusinessException(MessageConstant.SECKILL_PERIOD_ERROR);
             }
 
-            //6、库存已经扣掉了，接着落库。
-            //   事务用编程式显式包住，是为了让「释放锁」发生在「事务提交」之后——
-            //   如果锁在事务里释放，会出现锁已经放了、事务还没提交，别人拿到锁读到旧数据的窗口
-            try {
-                return transactionTemplate.execute(status ->
-                        createSeckillOrder(userId, activity, seckillDish, addressBook));
-            } catch (Exception e) {
-                //落库失败要把 Redis 里的库存和用户标记还回去，
-                //否则这份库存就白扣了，用户重新抢还会被判定成「已经下过单」
+            //6、抢到了，组装消息丢进队列就返回，落库交给消费线程
+            SeckillOrderMessage message = SeckillOrderMessage.builder()
+                    .userId(userId)
+                    .activityId(activityId)
+                    .activityName(activity.getName())
+                    .seckillDishId(seckillDish.getId())
+                    .dishId(dishId)
+                    .seckillPrice(seckillDish.getSeckillPrice())
+                    .addressBookId(addressBook.getId())
+                    .consignee(addressBook.getConsignee())
+                    .phone(addressBook.getPhone())
+                    .address(addressBook.getProvinceName() + addressBook.getCityName()
+                            + addressBook.getDistrictName() + addressBook.getDetail())
+                    //订单号在这里先定下来：用户拿着它就能查到订单，不用等落库完成
+                    .orderNumber(IdWorker.getIdStr())
+                    .build();
+
+            if (!ORDER_QUEUE.offer(message)) {
+                //队列满了：库存已经扣掉，必须还回去，否则这份库存就永远卖不出去了
                 stringRedisTemplate.opsForHash().increment(stockKey, String.valueOf(dishId), 1);
                 stringRedisTemplate.opsForSet().remove(orderKey, String.valueOf(userId));
-                log.error("秒杀订单落库失败，已把Redis库存还回去。userId：{}，活动：{}，菜品：{}",
-                        userId, activityId, dishId, e);
-                throw new SeckillBusinessException(MessageConstant.SECKILL_ORDER_FAILED);
+                log.warn("秒杀订单队列已满，已回补Redis库存。userId：{}，活动：{}", userId, activityId);
+                throw new SeckillBusinessException(MessageConstant.SECKILL_QUEUE_FULL);
             }
+
+            return SeckillOrderVO.builder()
+                    .orderNumber(message.getOrderNumber())
+                    .amount(seckillDish.getSeckillPrice())
+                    .queued(true)
+                    .build();
         } finally {
             //只释放自己加的锁，避免把别人的锁解掉
             if (lock.isHeldByCurrentThread()) {
@@ -535,64 +574,212 @@ public class SeckillServiceImpl implements SeckillService {
         }
     }
 
+    /* ==================== 异步落库 ==================== */
+
     /**
-     * 创建秒杀订单
-     * <p>
-     * 订单里记下活动id（超时未支付时靠它回补库存），明细里存的是秒杀价，一个人只买一份
-     *
-     * @param userId      用户id
-     * @param activity    活动
-     * @param seckillDish 活动菜品
-     * @param addressBook 默认收货地址
-     * @return
+     * 应用启动时把消费线程拉起来
      */
-    private SeckillOrderVO createSeckillOrder(Long userId, SeckillActivity activity,
-                                              SeckillDish seckillDish, AddressBook addressBook) {
-        Dish dish = dishMapper.selectById(seckillDish.getDishId());
-        if (dish == null) {
-            throw new SeckillBusinessException(MessageConstant.SECKILL_DISH_NOT_IN_ACTIVITY);
+    @PostConstruct
+    public void startOrderHandler() {
+        orderHandler = new SeckillOrderHandler();
+        orderHandler.start();
+        log.info("秒杀订单消费线程已启动，队列容量：{}", SeckillConstant.ORDER_QUEUE_CAPACITY);
+    }
+
+    /**
+     * 应用关闭时让消费线程退出
+     * <p>
+     * 这里是打断 take() 的阻塞。队列里还没落库的消息会丢，属于内存队列的固有缺陷，
+     * Step16 换成 Redis Stream 之后消息就持久化了，重启也能从 pending 列表里捞回来
+     */
+    @PreDestroy
+    public void stopOrderHandler() {
+        if (orderHandler != null) {
+            orderHandler.interrupt();
+        }
+    }
+
+    /**
+     * 待落库的秒杀订单消息
+     * <p>
+     * 落库要用到的信息都在这儿带齐了，消费线程不用再回头查活动和地址
+     */
+    @Data
+    @Builder
+    private static class SeckillOrderMessage {
+
+        private Long userId;
+
+        private Long activityId;
+
+        private String activityName;
+
+        /**
+         * seckill_dish 的主键，用来累加数据库里的已售数量
+         */
+        private Long seckillDishId;
+
+        private Long dishId;
+
+        private BigDecimal seckillPrice;
+
+        private Long addressBookId;
+
+        private String consignee;
+
+        private String phone;
+
+        private String address;
+
+        /**
+         * 订单号，入队前就生成好
+         */
+        private String orderNumber;
+    }
+
+    /**
+     * 秒杀订单落库的消费线程
+     * <p>
+     * 只用一个线程：落库的瓶颈在数据库，堆线程反而会把数据库压垮。
+     * 单个线程 + 批量提交，已经把接口的响应时间从「等落库」降成了「只入队」
+     */
+    private class SeckillOrderHandler extends Thread {
+
+        SeckillOrderHandler() {
+            setName("seckill-order-handler");
+            //设为守护线程，别拖着 JVM 不让退出
+            setDaemon(true);
         }
 
-        Orders orders = Orders.builder()
-                .number(String.valueOf(System.currentTimeMillis()))
+        @Override
+        public void run() {
+            while (!isInterrupted()) {
+                try {
+                    //队列空就阻塞在这儿，不空转烧 CPU
+                    SeckillOrderMessage first = ORDER_QUEUE.take();
+                    List<SeckillOrderMessage> batch = new ArrayList<>(SeckillConstant.ORDER_BATCH_SIZE);
+                    batch.add(first);
+                    //顺手把此刻正在排队的都取出来，攒成一批一起落库
+                    ORDER_QUEUE.drainTo(batch, SeckillConstant.ORDER_BATCH_SIZE - 1);
+                    saveOrderBatch(batch);
+                } catch (InterruptedException e) {
+                    //停机时会走到这里：把中断标记还原，让循环条件自己跳出
+                    Thread.currentThread().interrupt();
+                    log.info("秒杀订单消费线程已退出");
+                } catch (Exception e) {
+                    //单批失败已经在 saveOrderBatch 里兜住了，这里只是防止线程被意外异常干掉
+                    log.error("秒杀订单消费线程出现异常", e);
+                }
+            }
+        }
+    }
+
+    /**
+     * 一批消息落库
+     * <p>
+     * 整批放在一个事务里：订单要逐条 insert（明细里得用自增出来的订单id），
+     * 明细用现成的批量插入，一批一次提交，比一条一个事务省很多数据库往返。
+     * 只要有一条失败，整批回滚，并把这一批的库存全部还回 Redis
+     *
+     * @param batch 一批消息
+     */
+    private void saveOrderBatch(List<SeckillOrderMessage> batch) {
+        //菜品信息批量查一次，别在循环里一条一条查
+        List<Long> dishIds = batch.stream()
+                .map(SeckillOrderMessage::getDishId)
+                .distinct()
+                .collect(Collectors.toList());
+        Map<Long, Dish> dishMap = dishMapper.selectBatchIds(dishIds).stream()
+                .collect(Collectors.toMap(Dish::getId, dish -> dish));
+
+        try {
+            transactionTemplate.executeWithoutResult(status -> {
+                List<OrderDetail> details = new ArrayList<>(batch.size());
+                for (SeckillOrderMessage message : batch) {
+                    Orders orders = buildOrders(message);
+                    orderMapper.insert(orders);
+                    details.add(buildOrderDetail(orders.getId(), message, dishMap.get(message.getDishId())));
+                }
+                orderDetailMapper.insertBatch(details);
+                increaseSold(batch);
+            });
+            log.info("秒杀订单落库成功，本批 {} 单", batch.size());
+        } catch (Exception e) {
+            log.error("秒杀订单落库失败，本批 {} 单已回补 Redis 库存", batch.size(), e);
+            batch.forEach(this::rollbackRedis);
+        }
+    }
+
+    /**
+     * 组装订单
+     *
+     * @param message 消息
+     * @return 订单实体
+     */
+    private Orders buildOrders(SeckillOrderMessage message) {
+        return Orders.builder()
+                .number(message.getOrderNumber())
                 .status(Orders.PENDING_PAYMENT)
-                .userId(userId)
-                .addressBookId(addressBook.getId())
+                .userId(message.getUserId())
+                .addressBookId(message.getAddressBookId())
                 .orderTime(LocalDateTime.now())
                 .payStatus(Orders.UN_PAID)
-                .amount(seckillDish.getSeckillPrice())
-                .remark("秒杀活动：" + activity.getName())
-                .userName(addressBook.getConsignee())
-                .phone(addressBook.getPhone())
-                .address(addressBook.getProvinceName() + addressBook.getCityName()
-                        + addressBook.getDistrictName() + addressBook.getDetail())
-                .consignee(addressBook.getConsignee())
-                .seckillActivityId(activity.getId())
+                .amount(message.getSeckillPrice())
+                .remark("秒杀活动：" + message.getActivityName())
+                .userName(message.getConsignee())
+                .phone(message.getPhone())
+                .address(message.getAddress())
+                .consignee(message.getConsignee())
+                .seckillActivityId(message.getActivityId())
                 .build();
-        orderMapper.insert(orders);
+    }
 
-        OrderDetail orderDetail = OrderDetail.builder()
-                .orderId(orders.getId())
-                .dishId(dish.getId())
-                .name(dish.getName())
-                .image(dish.getImage())
+    /**
+     * 组装订单明细，一个人只买一份
+     *
+     * @param orderId 订单id
+     * @param message 消息
+     * @param dish    菜品，理论上查得到；查不到就留空，不能让一条明细把整批拖垮
+     * @return 订单明细
+     */
+    private OrderDetail buildOrderDetail(Long orderId, SeckillOrderMessage message, Dish dish) {
+        return OrderDetail.builder()
+                .orderId(orderId)
+                .dishId(message.getDishId())
+                .name(dish == null ? "" : dish.getName())
+                .image(dish == null ? null : dish.getImage())
                 .number(1)
-                .amount(seckillDish.getSeckillPrice())
+                .amount(message.getSeckillPrice())
                 .build();
-        orderDetailMapper.insert(orderDetail);
+    }
 
-        //数据库里的已售数量同步 +1，后台统计能看到
-        seckillDishMapper.update(null, new LambdaUpdateWrapper<SeckillDish>()
-                .eq(SeckillDish::getId, seckillDish.getId())
-                .setSql("sold = sold + 1"));
+    /**
+     * 数据库里的已售数量同步累加，后台统计能看到
+     *
+     * @param batch 一批消息
+     */
+    private void increaseSold(List<SeckillOrderMessage> batch) {
+        Map<Long, Long> soldMap = batch.stream().collect(
+                Collectors.groupingBy(SeckillOrderMessage::getSeckillDishId, Collectors.counting()));
+        soldMap.forEach((seckillDishId, count) -> seckillDishMapper.update(null,
+                new LambdaUpdateWrapper<SeckillDish>()
+                        .eq(SeckillDish::getId, seckillDishId)
+                        .setSql("sold = sold + " + count)));
+    }
 
-        log.info("用户{}秒杀成功，活动：{}，菜品：{}，订单号：{}",
-                userId, activity.getId(), dish.getName(), orders.getNumber());
-
-        return SeckillOrderVO.builder()
-                .orderId(orders.getId())
-                .orderNumber(orders.getNumber())
-                .amount(seckillDish.getSeckillPrice())
-                .build();
+    /**
+     * 落库失败时把 Redis 里的库存和下单标记还回去
+     * <p>
+     * 不还的话这份库存就白扣了，用户重新抢还会被判成「已经下过单」
+     *
+     * @param message 消息
+     */
+    private void rollbackRedis(SeckillOrderMessage message) {
+        stringRedisTemplate.opsForHash().increment(
+                RedisConstant.SECKILL_STOCK_PREFIX + message.getActivityId(),
+                String.valueOf(message.getDishId()), 1);
+        stringRedisTemplate.opsForSet().remove(
+                RedisConstant.SECKILL_ORDER_PREFIX + message.getActivityId() + ":" + message.getDishId(),
+                String.valueOf(message.getUserId()));
     }
 }
