@@ -30,5 +30,12 @@ public class MessageConstant {
     public static final String COUPON_OUT_OF_STOCK = "优惠券已被领完";
     public static final String COUPON_ON_SALE = "启用中的优惠券不能删除";
     public static final String COUPON_BE_RELATED_BY_USER = "已有用户领取该优惠券，不能删除";
+    public static final String SECKILL_ACTIVITY_NOT_FOUND = "秒杀活动不存在";
+    public static final String SECKILL_DISH_EMPTY = "请至少选择一道参与秒杀的菜品";
+    public static final String SECKILL_STOCK_INVALID = "秒杀库存必须是大于0的整数";
+    public static final String SECKILL_TIME_ERROR = "活动结束时间必须晚于开始时间";
+    public static final String SECKILL_ALREADY_PUBLISHED = "活动已发布，不能重复发布";
+    public static final String SECKILL_ALREADY_ENDED = "活动已经结束，无法发布";
+    public static final String SECKILL_ACTIVITY_ON_SALE = "已发布的活动不能删除";
 }
 

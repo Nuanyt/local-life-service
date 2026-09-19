@@ -155,6 +155,17 @@ public class RedisConstant {
      */
     public static final Duration COUPON_RECEIVE_DEFAULT_TTL = Duration.ofDays(7);
 
+    /* ==================== 秒杀 ==================== */
+
+    /**
+     * 秒杀库存的 Key 前缀，完整 Key 形如 seckill:stock:{活动id}
+     * <p>
+     * 用 Hash 保存：field = 菜品id，value = 剩余库存。
+     * 一个活动可以有多道菜，因此按菜品维度分开存，扣减时用 HINCRBY 保证原子性；
+     * 活动发布时从这里写入，结束时间到了由 TTL 自动清理
+     */
+    public static final String SECKILL_STOCK_PREFIX = "seckill:stock:";
+
     /* ==================== 过期时间 ==================== */
 
     /**
