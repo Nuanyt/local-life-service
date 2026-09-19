@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS `seckill_dish` (
 -- 下面几条都带 NOT EXISTS 判断，脚本可以重复执行而不会插出重复数据
 -- ----------------------------
 INSERT INTO `seckill_activity` (`name`, `begin_time`, `end_time`, `status`, `description`, `create_time`, `update_time`)
-SELECT '午后饮料特惠', DATE_ADD(NOW(), INTERVAL -10 MINUTE), DATE_ADD(NOW(), INTERVAL 2 HOUR), 0,
+SELECT '午后饮料特惠', DATE_ADD(NOW(), INTERVAL -10 MINUTE), DATE_ADD(NOW(), INTERVAL 7 DAY), 0,
        '指定饮料限时秒杀，售完为止', NOW(), NOW()
 FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM `seckill_activity` WHERE `name` = '午后饮料特惠');
