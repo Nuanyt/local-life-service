@@ -191,6 +191,21 @@ public class RedisConstant {
      */
     public static final String LOCK_SECKILL_PREFIX = "lock:seckill:";
 
+    /* ==================== 菜品点赞 ==================== */
+
+    /**
+     * 菜品点赞集合的 Key 前缀，完整 Key 形如 dish:liked:{菜品id}
+     * <p>
+     * 用 Set 保存「给这道菜点过赞」的 userId：
+     * - 判断某人点没点过 → SISMEMBER
+     * - 点赞数 → SCARD
+     * - 重复点赞 → SADD 加同一个成员不会叠加，天然幂等，不用自己写去重
+     * <p>
+     * 不设过期时间：点赞是长期数据，不能像缓存那样到点就没了。
+     * 真丢了也能重新点，所以这里没有再落一份库
+     */
+    public static final String DISH_LIKED_PREFIX = "dish:liked:";
+
     /* ==================== 接口幂等 ==================== */
 
     /**

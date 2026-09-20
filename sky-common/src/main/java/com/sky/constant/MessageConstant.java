@@ -24,6 +24,7 @@ public class MessageConstant {
     public static final String DISH_BE_RELATED_BY_SETMEAL = "当前菜品关联了套餐,不能删除";
     public static final String ORDER_STATUS_ERROR = "订单状态错误";
     public static final String ORDER_NOT_FOUND = "订单不存在";
+    public static final String DISH_NOT_FOUND = "菜品不存在";
     public static final String REPEAT_SUBMIT = "订单正在处理中，请勿重复提交";
     public static final String IDEMPOTENT_TOKEN_MISSING = "页面已失效，请返回购物车重新下单";
     public static final String COUPON_NOT_FOUND = "优惠券不存在";
