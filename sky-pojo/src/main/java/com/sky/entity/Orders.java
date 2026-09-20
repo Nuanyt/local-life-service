@@ -116,4 +116,7 @@ public class Orders implements Serializable {
 
     //秒杀活动id，只有秒杀订单才有值；订单超时未支付时靠它回补秒杀库存
     private Long seckillActivityId;
+
+    //下单时携带的幂等 token，普通下单才有值；配合 (user_id, idempotent_token) 唯一索引防重复提交
+    private String idempotentToken;
 }

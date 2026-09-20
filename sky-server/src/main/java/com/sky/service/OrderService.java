@@ -8,6 +8,17 @@ import com.sky.vo.OrderSubmitVO;
 import com.sky.vo.OrderVO;
 
 public interface OrderService {
+
+    /**
+     * 申领一个幂等 token
+     * <p>
+     * 用户进结算页时调一次，拿到 token 后提交订单时带上，
+     * 服务端靠它把「点两下提交按钮」变成只下一单
+     *
+     * @return token
+     */
+    String createIdempotentToken();
+
     /**
      * 用户下单
      * @param ordersSubmitDTO

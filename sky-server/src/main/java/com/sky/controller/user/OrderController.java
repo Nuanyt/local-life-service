@@ -24,6 +24,19 @@ public class OrderController {
     private OrderService orderService;
 
     /**
+     * 申领幂等 token
+     * <p>
+     * 用户进结算页时调一次，提交订单时把 token 放进请求头 idempotent-token 带过来。
+     * 这样连点两下提交按钮也只会生成一单
+     * @return 幂等 token
+     */
+    @GetMapping("/idempotentToken")
+    @ApiOperation("申领下单幂等token")
+    public Result<String> idempotentToken() {
+        return Result.success(orderService.createIdempotentToken());
+    }
+
+    /**
      * 用户下单
      * @param ordersSubmitDTO
      * @return

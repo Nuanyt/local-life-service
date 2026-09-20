@@ -191,6 +191,24 @@ public class RedisConstant {
      */
     public static final String LOCK_SECKILL_PREFIX = "lock:seckill:";
 
+    /* ==================== 接口幂等 ==================== */
+
+    /**
+     * 幂等 token 的 Key 前缀，完整 Key 形如 order:idempotent:{用户id}:{token}
+     * <p>
+     * 进下单页时发一个 token 存进来，提交订单时把它读出来并删掉：
+     * 读得到说明是第一次提交，读不到说明这次提交是重复点击，直接拦掉
+     */
+    public static final String IDEMPOTENT_PREFIX = "order:idempotent:";
+
+    /**
+     * 幂等 token 的有效期
+     * <p>
+     * 用户在结算页磨蹭太久（超过这个时间）再提交就会提示重新进入，
+     * 属于刻意设的：token 留太久，一个被人抄走的 token 就能一直用
+     */
+    public static final Duration IDEMPOTENT_TTL = Duration.ofMinutes(30);
+
     /* ==================== 过期时间 ==================== */
 
     /**

@@ -8,12 +8,16 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.github.pagehelper.Page;
 import com.github.pagehelper.PageHelper;
 import com.github.xiaoymin.knife4j.core.util.CollectionUtils;
+import com.sky.annotation.Idempotent;
 import com.sky.constant.MessageConstant;
+import com.sky.constant.RedisConstant;
 import com.sky.context.BaseContext;
+import com.sky.context.IdempotentContext;
 import com.sky.dto.*;
 import com.sky.entity.*;
 import com.sky.exception.AddressBookBusinessException;
 import com.sky.exception.OrderBusinessException;
+import com.sky.exception.RepeatSubmitException;
 import com.sky.exception.ShoppingCartBusinessException;
 import com.sky.mapper.*;
 import com.sky.result.PageResult;
@@ -30,6 +34,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,6 +45,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
@@ -63,9 +70,26 @@ public class OrderServiceImpl implements OrderService {
     private WebSocketServer webSocketServer;
     @Autowired
     private RedisIdWorker redisIdWorker;
+    @Autowired
+    private StringRedisTemplate stringRedisTemplate;
 
 
-
+    /**
+     * 申领一个幂等 token
+     * <p>
+     * token 存成 order:idempotent:{用户id}:{token} 这样一个 Key，值随便给个 1，
+     * 带 30 分钟过期时间。提交订单时切面会把这个 Key 删掉 —— 删得掉才算第一次提交
+     *
+     * @return token
+     */
+    @Override
+    public String createIdempotentToken() {
+        String token = UUID.randomUUID().toString().replace("-", "");
+        String key = RedisConstant.IDEMPOTENT_PREFIX + BaseContext.getCurrentId() + ":" + token;
+        stringRedisTemplate.opsForValue().set(key, "1", RedisConstant.IDEMPOTENT_TTL);
+        log.info("用户{}申领幂等token：{}", BaseContext.getCurrentId(), token);
+        return token;
+    }
 
     /**
      * 用户下单
@@ -74,6 +98,7 @@ public class OrderServiceImpl implements OrderService {
      * @return
      */
     @Transactional
+    @Idempotent
     public OrderSubmitVO submitOrder(OrdersSubmitDTO ordersSubmitDTO) {
         //1.异常情况的处理（收货地址为空、超出配送范围、购物车为空）
         AddressBook addressBook = addressBookMapper.selectById(ordersSubmitDTO.getAddressBookId());
@@ -107,11 +132,18 @@ public class OrderServiceImpl implements OrderService {
         orders.setPhone(addressBook.getPhone());
         orders.setConsignee(addressBook.getConsignee());
         orders.setUserId(userId);
-
-
+        //幂等 token 一并落库，配合 (user_id, idempotent_token) 唯一索引做最后一道兜底：
+        //万一 Redis 那层没拦住（token 过期、Redis 抖动），数据库也会把重复的那单顶回去
+        orders.setIdempotentToken(IdempotentContext.getToken());
 
         //2.向订单表插入1条数据
-        orderMapper.insert(orders);
+        try {
+            orderMapper.insert(orders);
+        } catch (DuplicateKeyException e) {
+            //唯一索引冲突：同一个 token 已经下过单了
+            log.warn("重复提交被唯一索引拦下，userId：{}，token：{}", userId, IdempotentContext.getToken());
+            throw new RepeatSubmitException(MessageConstant.REPEAT_SUBMIT);
+        }
 
         //3.订单明细数据
         List<OrderDetail> orderDetailList = new ArrayList<>();
