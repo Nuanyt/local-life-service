@@ -12,7 +12,10 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 @RestController("userDishLikeController")
 @RequestMapping("/user/dishLike")
@@ -59,5 +62,20 @@ public class DishLikeController {
     @ApiOperation("查询菜品点赞状态")
     public Result<DishLikeVO> status(@PathVariable("dishId") Long dishId) {
         return Result.success(dishLikeService.status(dishId));
+    }
+
+    /**
+     * 批量查询点赞状态
+     * <p>
+     * 路径用 /status 这个字面量：Spring MVC 里字面量路径比 /{dishId} 这种路径变量更具体，
+     * 会优先匹配到本方法，不会被当成 dishId="status"
+     *
+     * @param dishIds 菜品id，逗号分隔，如 ?dishIds=47,77
+     * @return 点赞状态列表
+     */
+    @GetMapping("/status")
+    @ApiOperation("批量查询菜品点赞状态")
+    public Result<List<DishLikeVO>> listStatus(@RequestParam("dishIds") List<Long> dishIds) {
+        return Result.success(dishLikeService.listStatus(dishIds));
     }
 }

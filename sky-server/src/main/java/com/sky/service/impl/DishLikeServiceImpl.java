@@ -13,6 +13,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
 /**
  * 菜品点赞
  * <p>
@@ -71,6 +77,35 @@ public class DishLikeServiceImpl implements DishLikeService {
     @Override
     public DishLikeVO status(Long dishId) {
         return buildVO(checkDish(dishId));
+    }
+
+    /**
+     * 批量查询点赞状态
+     *
+     * @param dishIds 菜品id集合
+     * @return 与入参顺序一致的点赞状态列表
+     */
+    @Override
+    public List<DishLikeVO> listStatus(List<Long> dishIds) {
+        if (dishIds == null || dishIds.isEmpty()) {
+            return new ArrayList<>();
+        }
+        //一次把菜品查出来，别在循环里逐条查库
+        Map<Long, Dish> dishMap = dishMapper.selectBatchIds(dishIds).stream()
+                .collect(Collectors.toMap(Dish::getId, Function.identity()));
+
+        List<DishLikeVO> result = new ArrayList<>(dishIds.size());
+        for (Long dishId : dishIds) {
+            Dish dish = dishMap.get(dishId);
+            if (dish == null) {
+                //菜品被删了，这一项直接跳过，前端按 dishId 匹配不上就不显示状态
+                continue;
+            }
+            //每道菜 2 次 Redis 往返（SCARD + SISMEMBER）。菜单规模（几十道）下完全可以接受，
+            //真要再快就得用 pipeline / Lua 一次把整批读回来，那是另一个量级的优化，先不做
+            result.add(buildVO(dish));
+        }
+        return result;
     }
 
     /**
