@@ -80,4 +80,21 @@ public class SeckillConstant {
      * 启动时先把这些补上，兜住重启丢单的问题
      */
     public static final int ORDER_PENDING_MAX = 1000;
+
+    /* ==================== 超时未支付的库存回补 ==================== */
+
+    /**
+     * 秒杀订单的支付超时时间（分钟）
+     * <p>
+     * 与 OrderTask 里普通订单的 15 分钟保持一致：对用户来说，
+     * 不管是不是秒杀来的订单，待付款能等的时间应该是一样的
+     */
+    public static final int ORDER_TIMEOUT_MINUTES = 15;
+
+    /**
+     * 超时自动取消的取消原因
+     * <p>
+     * 文案与 OrderTask 完全一致，管理端和用户端看到的都是同一句
+     */
+    public static final String ORDER_TIMEOUT_CANCEL_REASON = "支付超时，自动取消";
 }

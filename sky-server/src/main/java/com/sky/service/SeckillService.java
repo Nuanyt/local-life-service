@@ -83,4 +83,16 @@ public interface SeckillService {
      * @return
      */
     SeckillOrderVO seckillOrder(SeckillOrderDTO seckillOrderDTO);
+
+    /* ==================== 定时任务 ==================== */
+
+    /**
+     * 处理支付超时的秒杀订单：取消订单，并把占用的库存还回去
+     * <p>
+     * 秒杀订单超时不付款，用户既没拿到东西，Redis 里的库存和「已下单」标记却已经被占住了。
+     * 不还回去的话这份库存就永远卖不出去，用户也没法重新抢 —— 这个方法就是做这件事
+     *
+     * @return 本次处理的订单数
+     */
+    int cancelTimeoutOrder();
 }

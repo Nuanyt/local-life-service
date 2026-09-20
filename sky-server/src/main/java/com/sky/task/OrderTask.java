@@ -32,8 +32,12 @@ public class OrderTask {
 
         LocalDateTime time = LocalDateTime.now().plusMinutes(-15);
 
-        // select * from orders where status = 1 and order_time < 当前时间-15分钟
+        // select * from orders where status = 1 and seckill_activity_id is null and order_time < 当前时间-15分钟
+        // 秒杀订单交给 SeckillOrderTask 处理：它除了取消订单，还要回补 Redis 里的库存。
+        // 这里必须把秒杀订单排除掉，否则两边抢同一批订单，先被这个任务改成「已取消」之后，
+        // 秒杀那边就再也捞不到它，那份库存会被白白占死
         List<Orders> ordersList = orderMapper.selectList(new LambdaQueryWrapper<Orders>()
+                .isNull(Orders::getSeckillActivityId)
                 .eq(Orders::getStatus, Orders.PENDING_PAYMENT)
                 .lt(Orders::getOrderTime, time));
         if(ordersList != null && ordersList.size() > 0){

@@ -564,6 +564,110 @@ public class SeckillServiceImpl implements SeckillService {
         }
     }
 
+    /* ==================== 超时未支付的库存回补 ==================== */
+
+    /**
+     * 处理支付超时的秒杀订单：取消订单并把占用的库存还回去
+     * <p>
+     * 为什么要单独做一个任务：普通订单（OrderTask）超时只改个状态就完事了，
+     * 秒杀订单还额外占着 Redis 里的库存和「已下单」标记 —— 那两样不还回去，
+     * 这份库存就永远卖不出去，用户也没法重新抢
+     */
+    @Override
+    public int cancelTimeoutOrder() {
+        //1、找出超时未支付的秒杀订单：有活动id + 仍是待付款 + 下单已经超过 15 分钟
+        LocalDateTime deadline = LocalDateTime.now().minusMinutes(SeckillConstant.ORDER_TIMEOUT_MINUTES);
+        List<Orders> ordersList = orderMapper.selectList(new LambdaQueryWrapper<Orders>()
+                .isNotNull(Orders::getSeckillActivityId)
+                .eq(Orders::getStatus, Orders.PENDING_PAYMENT)
+                .lt(Orders::getOrderTime, deadline));
+        if (ordersList.isEmpty()) {
+            return 0;
+        }
+
+        //2、要用的数据一次查齐，别在循环里一条一条查
+        //   明细：秒杀一人一份，靠它拿 dishId
+        List<Long> orderIds = ordersList.stream().map(Orders::getId).collect(Collectors.toList());
+        Map<Long, Long> orderDishMap = orderDetailMapper.selectList(new LambdaQueryWrapper<OrderDetail>()
+                        .in(OrderDetail::getOrderId, orderIds))
+                .stream()
+                .filter(detail -> detail.getDishId() != null)
+                .collect(Collectors.toMap(OrderDetail::getOrderId, OrderDetail::getDishId, (a, b) -> a));
+
+        //   seckill_dish：已售数量要按它的主键更新，「活动id:菜品id」正好能唯一定位一条
+        List<Long> activityIds = ordersList.stream().map(Orders::getSeckillActivityId)
+                .distinct().collect(Collectors.toList());
+        Map<String, Long> seckillDishMap = seckillDishMapper.selectList(
+                        new LambdaQueryWrapper<SeckillDish>().in(SeckillDish::getActivityId, activityIds))
+                .stream()
+                .collect(Collectors.toMap(
+                        seckillDish -> seckillDish.getActivityId() + ":" + seckillDish.getDishId(),
+                        SeckillDish::getId));
+
+        //3、逐单处理，一单出错不影响其它单
+        int count = 0;
+        for (Orders order : ordersList) {
+            Long dishId = orderDishMap.get(order.getId());
+            if (dishId == null) {
+                log.warn("秒杀超时订单{}查不到明细，跳过", order.getNumber());
+                continue;
+            }
+            try {
+                cancelTimeoutOrder(order, dishId,
+                        seckillDishMap.get(order.getSeckillActivityId() + ":" + dishId));
+                count++;
+            } catch (Exception e) {
+                //这一单没改成「已取消」，下一分钟的任务还会把它捞出来重试
+                log.error("秒杀超时订单{}处理失败", order.getNumber(), e);
+            }
+        }
+        log.info("支付超时的秒杀订单处理完成，共 {} 单，占用的库存已回补", count);
+        return count;
+    }
+
+    /**
+     * 取消一单超时未支付的秒杀订单，并把库存还回去
+     * <p>
+     * 顺序是先改库、后改 Redis：万一 Redis 那步失败，最多是这份库存少卖一份；
+     * 反过来先还 Redis 再改库，一旦改库失败就变成「库存已经还了、订单却还存在」，
+     * 多卖出去的那一份可没人兜底
+     *
+     * @param order          订单
+     * @param dishId         订单里秒杀的那道菜
+     * @param seckillDishId  seckill_dish 的主键，用来减已售数量
+     */
+    private void cancelTimeoutOrder(Orders order, Long dishId, Long seckillDishId) {
+        //1、先取消订单。状态一改，下一次任务就捞不到它了，重复执行也不会重复回补
+        order.setStatus(Orders.CANCELLED);
+        order.setCancelReason(SeckillConstant.ORDER_TIMEOUT_CANCEL_REASON);
+        order.setCancelTime(LocalDateTime.now());
+        orderMapper.updateById(order);
+
+        //2、库存加回去
+        //   先确认库存 Key 还在：活动结束（或活动被删）之后这个 Key 会被 TTL 清掉，
+        //   这时候再 HINCRBY 反而会凭空建出一个没有过期时间的脏 Key
+        String stockKey = RedisConstant.SECKILL_STOCK_PREFIX + order.getSeckillActivityId();
+        boolean stockAlive = Boolean.TRUE.equals(stringRedisTemplate.hasKey(stockKey));
+        if (stockAlive) {
+            stringRedisTemplate.opsForHash().increment(stockKey, String.valueOf(dishId), 1);
+
+            //3、把用户从「已下单」集合里放出来，否则他重新抢会被判成已经抢过
+            stringRedisTemplate.opsForSet().remove(
+                    RedisConstant.SECKILL_ORDER_PREFIX + order.getSeckillActivityId() + ":" + dishId,
+                    String.valueOf(order.getUserId()));
+        }
+
+        //4、数据库里的已售数量也减回去，后台统计的口径才是对的
+        if (seckillDishId != null) {
+            seckillDishMapper.update(null, new LambdaUpdateWrapper<SeckillDish>()
+                    .eq(SeckillDish::getId, seckillDishId)
+                    .gt(SeckillDish::getSold, 0)
+                    .setSql("sold = sold - 1"));
+        }
+        log.info("秒杀订单{}超时未支付，已取消并回补库存。活动：{}，菜品：{}",
+                order.getNumber(), order.getSeckillActivityId(), dishId);
+    }
+
     /* ==================== 异步落库 ==================== */
 
     /**
