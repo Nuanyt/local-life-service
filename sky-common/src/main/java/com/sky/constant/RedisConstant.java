@@ -261,6 +261,19 @@ public class RedisConstant {
      */
     public static final Duration IDEMPOTENT_TTL = Duration.ofMinutes(30);
 
+    /* ==================== 每日签到 ==================== */
+
+    /**
+     * 签到 BitMap 的 Key 前缀，完整 Key 形如 sign:{用户id}:{yyyyMM}
+     * <p>
+     * 用 BitMap 记录某个用户某个月的签到情况：offset = 当月第几天减一（0 号是 1 号），
+     * 值为 1 表示那天签到了。一个用户一个月只占一个 Key，一年 12 个，存储极省。
+     * <p>
+     * 不设过期时间：签到是长期数据，跨月统计连续天数时还要回看上一个月的 Key，
+     * 设 TTL 反而会把上月的签到记录弄丢、把连续天数算断
+     */
+    public static final String SIGN_PREFIX = "sign:";
+
     /* ==================== 过期时间 ==================== */
 
     /**

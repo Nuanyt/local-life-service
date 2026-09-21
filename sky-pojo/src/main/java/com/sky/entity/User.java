@@ -44,6 +44,9 @@ public class User implements Serializable {
     //头像
     private String avatar;
 
+    //积分余额（签到 / 兑换实时维护）
+    private Integer points;
+
     //注册时间
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;

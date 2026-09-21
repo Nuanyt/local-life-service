@@ -64,5 +64,11 @@ public class MessageConstant {
     public static final String SECKILL_DISH_NOT_IN_ACTIVITY = "该菜品不在秒杀活动里";
     public static final String SECKILL_LOCK_BUSY = "排队的人有点多，请稍后再试";
     public static final String SECKILL_QUEUE_FULL = "当前抢购人数过多，请稍后再试";
+    public static final String SIGN_ALREADY = "今天已经签过到了，明天再来吧";
+    public static final String SIGN_GIFT_NOT_FOUND = "兑换的奖励不存在";
+    public static final String SIGN_GIFT_DISABLED = "该奖励已下架";
+    public static final String SIGN_GIFT_OUT_OF_STOCK = "该奖励已被兑换完";
+    public static final String SIGN_POINTS_NOT_ENOUGH = "积分不足";
+    public static final String SIGN_EXCHANGE_FAILED = "兑换失败，请稍后重试";
 }
 
