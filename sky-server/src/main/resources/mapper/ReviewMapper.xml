@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="com.sky.mapper.ReviewMapper">
+
+    <!--
+      评价列表。
+      liked 这个别名故意写成 count(*)：MyBatis 会用 getBoolean() 读这一列，
+      MySQL 驱动对 0/1 会正确转成 false/true，省得回 Java 里再转换一次
+    -->
+    <select id="pageQueryReview" resultType="com.sky.vo.ReviewVO">
+        select r.id,
+               r.order_id    orderId,
+               r.user_id     userId,
+               r.score,
+               r.content,
+               r.images,
+               r.create_time createTime,
+               (select count(*) from review_like rl where rl.review_id = r.id) likeCount,
+               (select count(*) from review_like rl
+                 where rl.review_id = r.id and rl.user_id = #{currentUserId}) liked,
+               (select group_concat(od.name separator '、') from order_detail od
+                 where od.order_id = r.order_id) dishNames
+        from review r
+        <where>
+            r.status = 1
+            <if test="userId != null">
+                and r.user_id = #{userId}
+            </if>
+            <if test="orderId != null">
+                and r.order_id = #{orderId}
+            </if>
+        </where>
+        order by r.create_time desc, r.id desc
+    </select>
+
+    <!-- 待评价订单：已完成、但还没有评价记录 -->
+    <select id="pageQueryPendingOrder" resultType="com.sky.vo.PendingReviewVO">
+        select o.id          orderId,
+               o.number      number,
+               o.order_time  orderTime,
+               o.amount      amount,
+               (select group_concat(od.name separator '、') from order_detail od
+                 where od.order_id = o.id) dishNames,
+               (select od.image from order_detail od
+                 where od.order_id = o.id order by od.id limit 1) dishImage
+        from orders o
+        where o.user_id = #{userId}
+          and o.status = 5
+          and not exists (select 1 from review r where r.order_id = o.id)
+        order by o.order_time desc, o.id desc
+    </select>
+
+</mapper>

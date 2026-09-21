@@ -25,6 +25,17 @@ public class MessageConstant {
     public static final String ORDER_STATUS_ERROR = "订单状态错误";
     public static final String ORDER_NOT_FOUND = "订单不存在";
     public static final String DISH_NOT_FOUND = "菜品不存在";
+    public static final String REVIEW_ORDER_NOT_FOUND = "订单不存在";
+    public static final String REVIEW_ORDER_STATUS_ERROR = "只有已完成的订单才能评价";
+    public static final String REVIEW_NOT_BELONG_TO_USER = "不能评价别人的订单";
+    public static final String REVIEW_ALREADY_EXISTS = "该订单已经评价过了";
+    public static final String REVIEW_EMPTY_CONTENT = "评价内容和晒单图片不能同时为空";
+    public static final String REVIEW_SCORE_INVALID = "评分只能是 1~5 分";
+    public static final String REVIEW_CONTENT_TOO_LONG = "评价内容不能超过 500 字";
+    public static final String REVIEW_NOT_FOUND = "评价不存在";
+    public static final String UPLOAD_FILE_EMPTY = "上传文件不能为空";
+    public static final String UPLOAD_IMAGE_TYPE_ERROR = "只能上传 jpg/jpeg/png/gif/webp 格式的图片";
+    public static final String UPLOAD_IMAGE_TOO_LARGE = "图片大小不能超过 5MB";
     public static final String DISH_RANK_TYPE_ERROR = "排行榜类型不正确，只支持 hot(人气) 和 sales(销量)";
     public static final String DISH_RANK_PERIOD_ERROR = "排行榜周期不正确，只支持 day(今日)、week(近7天)、all(累计)";
     public static final String REPEAT_SUBMIT = "订单正在处理中，请勿重复提交";

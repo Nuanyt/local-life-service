@@ -17,6 +17,12 @@ spring:
     port: ${sky.redis.port}
     password: ${sky.redis.password}
     database: ${sky.redis.database}
+  # 上传限制。默认只有 1MB，手机拍的评价图片基本都会超，
+  # 而且超了会直接从容器层抛出，业务代码里的校验根本没机会执行
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 10MB
 
 # MyBatis-Plus 配置，注意配置前缀为 mybatis-plus，与原生 mybatis 前缀不通用
 mybatis-plus:
