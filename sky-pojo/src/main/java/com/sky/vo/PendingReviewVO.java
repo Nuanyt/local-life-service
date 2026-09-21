@@ -8,11 +8,13 @@ import lombok.NoArgsConstructor;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 待评价的订单（已完成、还没有评价过）
  * <p>
- * 写评价页先把它列出来，用户选一单再填内容
+ * 写评价页先把它列出来；{@link #dishes} 是这一单的菜品清单，
+ * 用户从中挑几道菜分别打分，没挑的就不参与评分
  */
 @Data
 @Builder
@@ -39,4 +41,7 @@ public class PendingReviewVO implements Serializable {
 
     //取第一个菜的图片给卡片当缩略图
     private String dishImage;
+
+    //这一单的菜品清单（挑菜打分用）
+    private List<OrderDishVO> dishes;
 }

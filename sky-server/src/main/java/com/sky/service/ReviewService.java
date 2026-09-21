@@ -3,6 +3,7 @@ package com.sky.service;
 import com.sky.dto.ReviewDTO;
 import com.sky.result.PageResult;
 import com.sky.vo.ReviewLikeVO;
+import com.sky.vo.ReviewStatisticsVO;
 import com.sky.vo.ReviewVO;
 
 public interface ReviewService {
@@ -22,9 +23,11 @@ public interface ReviewService {
      * <p>
      * 订单详情页拿它判断"已评价/去评价"
      *
-     * @param orderId 订单id
+     * @param orderId       订单id
+     * @param currentUserId 算 liked 用。用户端传当前用户id；管理端传 null
+     *                      （管理端登录的是员工，员工id 拿去查用户点赞语义不对）
      */
-    ReviewVO getByOrderId(Long orderId);
+    ReviewVO getByOrderId(Long orderId, Long currentUserId);
 
     /**
      * 晒单广场：全部评价，按时间倒序
@@ -39,9 +42,20 @@ public interface ReviewService {
     /**
      * 待评价的订单（已完成、还没评价过）
      * <p>
-     * 写评价页进来先看这个列表，选一单再填内容
+     * 写评价页进来先看这个列表，选一单再填内容；
+     * 返回的每一项都带着这一单的菜品清单，用户从中挑几道菜分别打分
      */
     PageResult pageQueryPendingOrder(int page, int pageSize);
+
+    /**
+     * 商家端：按订单查看评价（可按订单号搜），每条都带菜品级评分明细
+     */
+    PageResult pageQueryForAdmin(int page, int pageSize, String orderNumber);
+
+    /**
+     * 商家端：评价汇总（评价总数、菜品评分条数、平均分、星级分布）
+     */
+    ReviewStatisticsVO statistics();
 
     /**
      * 给评价点赞

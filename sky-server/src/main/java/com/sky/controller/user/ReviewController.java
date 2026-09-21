@@ -1,5 +1,6 @@
 package com.sky.controller.user;
 
+import com.sky.context.BaseContext;
 import com.sky.dto.ReviewDTO;
 import com.sky.result.PageResult;
 import com.sky.result.Result;
@@ -43,7 +44,7 @@ public class ReviewController {
     @GetMapping("/order/{orderId}")
     @ApiOperation("查询订单的评价")
     public Result<ReviewVO> getByOrderId(@PathVariable("orderId") Long orderId) {
-        return Result.success(reviewService.getByOrderId(orderId));
+        return Result.success(reviewService.getByOrderId(orderId, BaseContext.getCurrentId()));
     }
 
     /**

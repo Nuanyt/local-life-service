@@ -14,7 +14,10 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 订单评价（晒单）
+ * 订单评价
+ * <p>
+ * 评分不在这张表上：用户是给「选中的某几道菜」分别打分的，
+ * 明细在 {@link ReviewDish}，这里的 content/images 是整单层面的补充（都可以为空）
  */
 @Data
 @Builder
@@ -34,10 +37,7 @@ public class Review implements Serializable {
     //评价人
     private Long userId;
 
-    //评分 1~5
-    private Integer score;
-
-    //评价内容
+    //整单评价内容（可选）
     private String content;
 
     //晒单图片，多张用逗号分隔

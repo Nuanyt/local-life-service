@@ -31,6 +31,9 @@ public class MessageConstant {
     public static final String REVIEW_ALREADY_EXISTS = "该订单已经评价过了";
     public static final String REVIEW_EMPTY_CONTENT = "评价内容和晒单图片不能同时为空";
     public static final String REVIEW_SCORE_INVALID = "评分只能是 1~5 分";
+    public static final String REVIEW_DISH_EMPTY = "请至少选择一道菜进行评分";
+    public static final String REVIEW_DISH_NOT_IN_ORDER = "只能评价这个订单里的菜品";
+    public static final String REVIEW_DISH_DUPLICATE = "同一道菜不能重复评分";
     public static final String REVIEW_CONTENT_TOO_LONG = "评价内容不能超过 500 字";
     public static final String REVIEW_NOT_FOUND = "评价不存在";
     public static final String UPLOAD_FILE_EMPTY = "上传文件不能为空";
