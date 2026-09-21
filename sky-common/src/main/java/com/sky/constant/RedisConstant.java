@@ -206,6 +206,43 @@ public class RedisConstant {
      */
     public static final String DISH_LIKED_PREFIX = "dish:liked:";
 
+    /* ==================== 排行榜 ==================== */
+
+    /**
+     * 点赞流水（人气榜的数据来源）
+     * <p>
+     * ZSet：member = {菜品id}:{用户id}，score = 点赞时间戳（毫秒）
+     * <p>
+     * 为什么 score 放时间戳而不是直接放"点赞数"：一个 Key 就能用 ZRANGEBYSCORE 切出任意时间窗口的点赞，
+     * 日榜/周榜/总榜共用同一份数据，不用为每个周期各维护一个还要管过期时间的计数 Key。
+     * 代价是查询时要按菜品聚合一次，菜量小的时候完全划算
+     */
+    public static final String DISH_LIKE_LOG_KEY = "dish:like:log";
+
+    /**
+     * 点赞流水的分页读取上限
+     * <p>
+     * 人气榜查询要把窗口内的流水捞出来聚合成"每道菜被赞了多少次"。
+     * 这里设一个上限兜底，避免窗口特别大时一次性把几十万条流水读进来。
+     * 真到了这个量级，正确做法是按天分 Key 或者定时预聚合，而不是把上限调大
+     */
+    public static final long DISH_LIKE_LOG_MAX = 5000L;
+
+    /**
+     * 销量榜的 Key 前缀，完整 Key 形如 dish:rank:sales:{周期}
+     * <p>
+     * ZSet：member = 菜品id，score = 销量。由 DishRankTask 定时从数据库同步过来。
+     * 销量要从 order / order_detail 聚合，查询代价不低；而榜单是"读多写少"的展示数据，
+     * 所以定时算一次写进 Redis，所有请求直接 ZREVRANGE 就行
+     */
+    public static final String DISH_RANK_SALES_PREFIX = "dish:rank:sales:";
+
+    /**
+     * 榜单默认返回条数 / 允许的最大条数
+     */
+    public static final int DISH_RANK_DEFAULT_LIMIT = 10;
+    public static final int DISH_RANK_MAX_LIMIT = 50;
+
     /* ==================== 接口幂等 ==================== */
 
     /**

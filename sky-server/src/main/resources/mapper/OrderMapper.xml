@@ -71,4 +71,21 @@
         order by number desc
         limit 0, 10
     </select>
+
+    <!-- 销量榜：按菜品id统计已完成订单的份数，不设 limit（榜单要整份写进 ZSet，取前几名是查询时的事） -->
+    <select id="getDishSales" resultType="com.sky.dto.DishSalesDTO">
+        select od.dish_id dishId, sum(od.number) sales
+        from order_detail od, orders o
+        where od.order_id = o.id
+        and o.status = 5
+        and od.dish_id is not null
+        <if test="begin != null">
+            and o.order_time &gt;= #{begin}
+        </if>
+        <if test="end != null">
+            and o.order_time &lt;= #{end}
+        </if>
+        group by od.dish_id
+        order by sales desc
+    </select>
 </mapper>

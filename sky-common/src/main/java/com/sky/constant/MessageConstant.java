@@ -25,6 +25,8 @@ public class MessageConstant {
     public static final String ORDER_STATUS_ERROR = "订单状态错误";
     public static final String ORDER_NOT_FOUND = "订单不存在";
     public static final String DISH_NOT_FOUND = "菜品不存在";
+    public static final String DISH_RANK_TYPE_ERROR = "排行榜类型不正确，只支持 hot(人气) 和 sales(销量)";
+    public static final String DISH_RANK_PERIOD_ERROR = "排行榜周期不正确，只支持 day(今日)、week(近7天)、all(累计)";
     public static final String REPEAT_SUBMIT = "订单正在处理中，请勿重复提交";
     public static final String IDEMPOTENT_TOKEN_MISSING = "页面已失效，请返回购物车重新下单";
     public static final String COUPON_NOT_FOUND = "优惠券不存在";

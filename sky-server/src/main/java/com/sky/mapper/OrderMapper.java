@@ -2,6 +2,7 @@ package com.sky.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.github.pagehelper.Page;
+import com.sky.dto.DishSalesDTO;
 import com.sky.dto.GoodsSalesDTO;
 import com.sky.dto.OrdersPageQueryDTO;
 import com.sky.entity.Orders;
@@ -42,5 +43,17 @@ public interface OrderMapper extends BaseMapper<Orders> {
      * @param end
      */
     List<GoodsSalesDTO> getSalesTop10(LocalDateTime begin, LocalDateTime end);
+
+    /**
+     * 按菜品统计销量（销量榜的数据来源）
+     * <p>
+     * 只统计已完成订单、且是菜品（套餐明细的 dish_id 为空，直接排除）。
+     * 时间范围传空表示统计全部
+     *
+     * @param begin 起始时间（含），可为 null
+     * @param end   结束时间（含），可为 null
+     * @return 菜品id + 销量，按销量倒序
+     */
+    List<DishSalesDTO> getDishSales(LocalDateTime begin, LocalDateTime end);
 
 }

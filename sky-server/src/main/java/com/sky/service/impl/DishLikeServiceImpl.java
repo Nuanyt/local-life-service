@@ -28,6 +28,9 @@ import java.util.stream.Collectors;
  * - 判断某人点没点过用 SISMEMBER
  * <p>
  * 一个菜品一个 Key，不会出现热 Key 写冲突的问题；真要拆分也只需要按菜品再分片
+ * <p>
+ * Step20 起还多写一份：每次"真的点赞/真的取消"都往 ZSet `dish:like:log` 记一条流水
+ * （member = 菜品id:用户id，score = 时间戳），人气排行榜就是从这份流水里按时间窗口聚合出来的
  */
 @Service
 @Slf4j
@@ -47,9 +50,19 @@ public class DishLikeServiceImpl implements DishLikeService {
     @Override
     public DishLikeVO like(Long dishId) {
         Dish dish = checkDish(dishId);
+        Long userId = currentUserId();
         String key = RedisConstant.DISH_LIKED_PREFIX + dishId;
-        //SADD 加的是 Set 成员，同一个人点第二遍只是把同一个成员又写了一次，数量不会变
-        stringRedisTemplate.opsForSet().add(key, String.valueOf(currentUserId()));
+
+        //SADD 加的是 Set 成员，同一个人点第二遍只是把同一个成员又写了一次，数量不会变。
+        //但返回值能告诉我们"这次到底是不是新加的"——只有新加才记流水，见下面
+        Long added = stringRedisTemplate.opsForSet().add(key, String.valueOf(userId));
+        if (added != null && added > 0) {
+            //记一条点赞流水（人气榜的数据来源）。
+            //⚠️ 重复点赞不能刷新时间戳：流水的时间戳是"今日榜/近7天榜"的依据，
+            //   老赞被刷新成今天，就会凭空出现在日榜里
+            stringRedisTemplate.opsForZSet().add(RedisConstant.DISH_LIKE_LOG_KEY,
+                    likeLogMember(dishId, userId), System.currentTimeMillis());
+        }
         return buildVO(dish);
     }
 
@@ -62,9 +75,16 @@ public class DishLikeServiceImpl implements DishLikeService {
     @Override
     public DishLikeVO unlike(Long dishId) {
         Dish dish = checkDish(dishId);
+        Long userId = currentUserId();
         String key = RedisConstant.DISH_LIKED_PREFIX + dishId;
+
         //SREM 删一个本来就不在的成员，也只是返回 0，同样不会出错
-        stringRedisTemplate.opsForSet().remove(key, String.valueOf(currentUserId()));
+        Long removed = stringRedisTemplate.opsForSet().remove(key, String.valueOf(userId));
+        if (removed != null && removed > 0) {
+            //确实取消了才删流水：没取消过就删，会把别人（或自己更早）的那条记录误删
+            stringRedisTemplate.opsForZSet().remove(RedisConstant.DISH_LIKE_LOG_KEY,
+                    likeLogMember(dishId, userId));
+        }
         return buildVO(dish);
     }
 
@@ -124,6 +144,15 @@ public class DishLikeServiceImpl implements DishLikeService {
 
     private Long currentUserId() {
         return BaseContext.getCurrentId();
+    }
+
+    /**
+     * 点赞流水的成员格式：{菜品id}:{用户id}
+     * <p>
+     * 一道菜 + 一个人 = 一条唯一记录，正好符合"一个人对一道菜只算一次赞"的业务含义
+     */
+    private String likeLogMember(Long dishId, Long userId) {
+        return dishId + ":" + userId;
     }
 
     /**
