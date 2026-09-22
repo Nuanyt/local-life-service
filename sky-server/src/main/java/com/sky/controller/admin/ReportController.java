@@ -6,6 +6,7 @@ import com.sky.vo.OrderReportVO;
 import com.sky.vo.SalesTop10ReportVO;
 import com.sky.vo.TurnoverReportVO;
 import com.sky.vo.UserReportVO;
+import com.sky.vo.UvReportVO;
 import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
 import lombok.extern.slf4j.Slf4j;
@@ -92,6 +93,24 @@ public class ReportController {
             @DateTimeFormat(pattern = "yyyy-MM-dd") LocalDate end){
         log.info("销量排名top10: {},{}", begin, end);
         return Result.success(reportService.getSalesTop10(begin,end));
+    }
+
+    /**
+     * 运营访问量统计（PV / UV）
+     * <p>
+     * UV 用 HyperLogLog 估算，一天一个 Key 固定 12KB，误差在 1% 以内
+     *
+     * @param begin
+     * @param end
+     * @return
+     */
+    @GetMapping("/uv")
+    @ApiOperation("运营访问量统计")
+    public Result<UvReportVO> uvStatistics(
+            @DateTimeFormat(pattern = "yyyy-MM-dd") LocalDate begin,
+            @DateTimeFormat(pattern = "yyyy-MM-dd") LocalDate end) {
+        log.info("运营访问量统计: {},{}", begin, end);
+        return Result.success(reportService.getUvStatistics(begin, end));
     }
 
     /**

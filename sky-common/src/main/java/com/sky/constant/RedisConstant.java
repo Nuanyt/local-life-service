@@ -274,6 +274,31 @@ public class RedisConstant {
      */
     public static final String SIGN_PREFIX = "sign:";
 
+    /* ==================== 运营访问统计（UV / PV） ==================== */
+
+    /**
+     * 每日 PV 计数的 Key 前缀，完整 Key 形如 stats:pv:20260922
+     * <p>
+     * 用 String + INCR 计数：PV 就是「请求了多少次」，每来一个用户端请求加一即可
+     */
+    public static final String STATS_PV_PREFIX = "stats:pv:";
+
+    /**
+     * 每日 UV 的 Key 前缀，完整 Key 形如 stats:uv:20260922
+     * <p>
+     * 用 HyperLogLog（PFADD / PFCOUNT）统计独立访客：不管一天来多少人，
+     * 一个 Key 固定只占 12KB 内存，代价是有 0.81% 的标准误差（方案要求 < 1%，成立）。
+     * 成员用「登录用户 id」优先、未登录取 IP 兜底
+     */
+    public static final String STATS_UV_PREFIX = "stats:uv:";
+
+    /**
+     * 访问统计 Key 的保留天数
+     * <p>
+     * 看板一般只看近 30 天，留 90 天足够回看；过期自动清理，不会无限增长
+     */
+    public static final Duration STATS_KEEP_TTL = Duration.ofDays(90);
+
     /* ==================== 过期时间 ==================== */
 
     /**

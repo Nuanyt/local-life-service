@@ -1,5 +1,6 @@
 package com.sky.service.impl;
 
+import com.sky.constant.RedisConstant;
 import com.sky.dto.GoodsSalesDTO;
 import com.sky.entity.Orders;
 import com.sky.mapper.OrderMapper;
@@ -13,6 +14,7 @@ import org.apache.poi.xssf.usermodel.XSSFRow;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
 import javax.servlet.ServletOutputStream;
@@ -22,6 +24,7 @@ import java.io.InputStream;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -41,6 +44,14 @@ public class ReportServiceImpl implements ReportService {
 
     @Autowired
     private WorkspaceService workspaceService;
+
+    @Autowired
+    private StringRedisTemplate stringRedisTemplate;
+
+    /**
+     * 访问统计 Key 里的日期格式，与拦截器写入时保持一致
+     */
+    private static final DateTimeFormatter STATS_DAY_FMT = DateTimeFormatter.ofPattern("yyyyMMdd");
 
     //统计指定时间区间内的营业额数据
     public TurnoverReportVO getTurnoverStatistics(LocalDate begin,LocalDate end){
@@ -268,6 +279,57 @@ public class ReportServiceImpl implements ReportService {
         }catch (IOException e){
             e.printStackTrace();
         }
+    }
+
+    /**
+     * 根据时间区间统计运营访问量（PV / UV）
+     * <p>
+     * 数据来自访问统计拦截器写进 Redis 的每日计数，读的是 Redis 而不是数据库：
+     * PV 用 String 计数（GET 直接读），UV 用 HyperLogLog（PFCOUNT 估算基数）。
+     * 没有记录的日期按 0 处理，所以刚上线没数据时图上是平的，不会报错
+     */
+    public UvReportVO getUvStatistics(LocalDate begin, LocalDate end) {
+        //存放从begin到end之间的每天对应的日期
+        List<LocalDate> dateList = new ArrayList<>();
+        dateList.add(begin);
+        while (!begin.equals(end)) {
+            begin = begin.plusDays(1);
+            dateList.add(begin);
+        }
+
+        List<Long> pvList = new ArrayList<>(); //每日访问量
+        List<Long> uvList = new ArrayList<>(); //每日独立访客
+        for (LocalDate date : dateList) {
+            String day = date.format(STATS_DAY_FMT);
+            pvList.add(readPv(day));
+            uvList.add(readUv(day));
+        }
+
+        //工作台卡片直接展示今日的 PV / UV，不用前端再从趋势串里取最后一个
+        String today = LocalDate.now().format(STATS_DAY_FMT);
+        return UvReportVO.builder()
+                .dateList(StringUtils.join(dateList, ","))
+                .pvList(StringUtils.join(pvList, ","))
+                .uvList(StringUtils.join(uvList, ","))
+                .todayPv(readPv(today))
+                .todayUv(readUv(today))
+                .build();
+    }
+
+    /**
+     * 读某一天的 PV，没有记录就是 0
+     */
+    private Long readPv(String day) {
+        String pv = stringRedisTemplate.opsForValue().get(RedisConstant.STATS_PV_PREFIX + day);
+        return pv == null ? 0L : Long.valueOf(pv);
+    }
+
+    /**
+     * 读某一天的 UV（HyperLogLog 基数估算），没有记录就是 0
+     */
+    private Long readUv(String day) {
+        Long uv = stringRedisTemplate.opsForHyperLogLog().size(RedisConstant.STATS_UV_PREFIX + day);
+        return uv == null ? 0L : uv;
     }
 
 }

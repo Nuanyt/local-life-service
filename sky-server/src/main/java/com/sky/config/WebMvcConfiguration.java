@@ -3,6 +3,7 @@ package com.sky.config;
 import com.sky.constant.RedisConstant;
 import com.sky.interceptor.LoginInterceptor;
 import com.sky.interceptor.RefreshTokenInterceptor;
+import com.sky.interceptor.VisitStatisticsInterceptor;
 import com.sky.json.JacksonObjectMapper;
 import com.sky.properties.JwtProperties;
 import com.sky.properties.LocalFileProperties;
@@ -11,6 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
@@ -43,6 +45,9 @@ public class WebMvcConfiguration extends WebMvcConfigurationSupport {
 
     @Autowired
     private LocalFileProperties localFileProperties;
+
+    @Autowired
+    private StringRedisTemplate stringRedisTemplate;
 
 
     /**
@@ -77,6 +82,12 @@ public class WebMvcConfiguration extends WebMvcConfigurationSupport {
                 .excludePathPatterns("/user/user/login")
                 .excludePathPatterns("/user/shop/status")
                 .order(1);
+
+        //用户端访问统计（PV/UV）：放在登录校验之后，这样能读到刷新会话时放进 BaseContext 的用户id，
+        //UV 就按「用户维度」算；登录这类不需要登录的接口也会经过这里，此时自动退化成按 IP 算
+        registry.addInterceptor(new VisitStatisticsInterceptor(stringRedisTemplate))
+                .addPathPatterns("/user/**")
+                .order(2);
     }
 
     /**
