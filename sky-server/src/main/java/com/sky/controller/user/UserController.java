@@ -1,5 +1,6 @@
 package com.sky.controller.user;
 
+import com.sky.annotation.RateLimit;
 import com.sky.constant.JwtClaimsConstant;
 import com.sky.dto.UserLoginDTO;
 import com.sky.entity.User;
@@ -37,6 +38,8 @@ public class UserController {
      */
     @PostMapping("/login")
     @ApiOperation("微信登录")
+    //登录接口容易被刷：同一个 IP 每秒最多试 5 次
+    @RateLimit(qps = 5, dimension = RateLimit.Dimension.IP, key = "userLogin")
     public Result<UserLoginVO> login(@RequestBody UserLoginDTO userLoginDTO){
         log.info("微信用户登录：{}",userLoginDTO.getCode());
 

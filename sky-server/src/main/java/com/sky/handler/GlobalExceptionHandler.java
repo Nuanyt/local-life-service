@@ -2,6 +2,7 @@ package com.sky.handler;
 
 import com.sky.constant.MessageConstant;
 import com.sky.exception.BaseException;
+import com.sky.exception.RateLimitException;
 import com.sky.result.Result;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -25,6 +26,19 @@ public class GlobalExceptionHandler {
     @ExceptionHandler
     public Result exceptionHandler(BaseException ex){
         log.error("异常信息：{}", ex.getMessage());
+        return Result.error(ex.getMessage());
+    }
+
+    /**
+     * 接口限流
+     * <p>
+     * 限流是「预期内的保护行为」，不是系统故障，所以记 warn 而不是 error ——
+     * 否则一被刷就刷满 error 日志，真正的问题反而被淹掉。
+     * 响应用的还是统一的失败结构，前端照常提示 msg 即可
+     */
+    @ExceptionHandler
+    public Result exceptionHandler(RateLimitException ex){
+        log.warn("请求被限流：{}", ex.getMessage());
         return Result.error(ex.getMessage());
     }
 

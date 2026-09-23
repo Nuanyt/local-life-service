@@ -1,5 +1,6 @@
 package com.sky.controller.user;
 
+import com.sky.annotation.RateLimit;
 import com.sky.result.Result;
 import com.sky.service.CouponService;
 import com.sky.vo.CouponVO;
@@ -48,6 +49,8 @@ public class CouponController {
      */
     @PostMapping("/receive/{couponId}")
     @ApiOperation("领取优惠券")
+    //领券是抢购类操作，按用户限一下，同一个人每秒最多 5 次
+    @RateLimit(qps = 5, dimension = RateLimit.Dimension.USER_ID, key = "receiveCoupon")
     public Result receive(@PathVariable Long couponId) {
         log.info("用户领取优惠券：{}", couponId);
         couponService.receive(couponId);

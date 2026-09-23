@@ -70,5 +70,6 @@ public class MessageConstant {
     public static final String SIGN_GIFT_OUT_OF_STOCK = "该奖励已被兑换完";
     public static final String SIGN_POINTS_NOT_ENOUGH = "积分不足";
     public static final String SIGN_EXCHANGE_FAILED = "兑换失败，请稍后重试";
+    public static final String RATE_LIMIT_EXCEEDED = "请求过于频繁，请稍后再试";
 }
 

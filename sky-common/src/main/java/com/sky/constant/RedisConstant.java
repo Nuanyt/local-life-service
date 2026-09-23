@@ -338,6 +338,16 @@ public class RedisConstant {
      */
     public static final String NOTIFY_CHANNEL = "notify:channel";
 
+    /* ==================== 接口限流 ==================== */
+
+    /**
+     * 限流令牌桶的 Key 前缀，完整 Key 形如 rate:limit:ip:127.0.0.1:adminLogin
+     * <p>
+     * 桶状态（剩余令牌数 + 上次补充时间）用 Hash 存在这个 Key 里，由 {@code rateLimit.lua} 读写。
+     * Key 里带上「维度 + 标识 + 用途」，这样不同接口、不同用户/IP 各用各的桶，互不影响
+     */
+    public static final String RATE_LIMIT_PREFIX = "rate:limit:";
+
     /* ==================== 过期时间 ==================== */
 
     /**
