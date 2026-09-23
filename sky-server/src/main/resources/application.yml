@@ -46,14 +46,15 @@ logging:
 
 sky:
   jwt:
-    # 设置jwt签名加密时使用的秘钥
-    admin-secret-key: change_me_jwt_admin
+    # 签名密钥改成环境变量注入，默认值只留给本地开发用，生产必须覆盖
+    # ⚠️ 这两个密钥原先是以明文提交进仓库的（属于已泄露），务必在部署前换成新值
+    admin-secret-key: ${SKY_JWT_ADMIN_SECRET:change_me_jwt_admin}
     # 设置jwt过期时间(毫秒值)  令牌token2小时后失效
-    admin-ttl: 7200000
+    admin-ttl: ${SKY_JWT_ADMIN_TTL:7200000}
     # 设置前端传递过来的令牌名称
     admin-token-name: token
-    user-secret-key: change_me_jwt_user
-    user-ttl: 7200000
+    user-secret-key: ${SKY_JWT_USER_SECRET:change_me_jwt_user}
+    user-ttl: ${SKY_JWT_USER_TTL:7200000}
     user-token-name: authentication
 
 

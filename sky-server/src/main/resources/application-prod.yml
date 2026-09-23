@@ -1,0 +1,80 @@
+# ============================================================
+# 生产环境配置
+#
+# 启用方式（任选其一）：
+#   1) java -jar sky-server.jar --spring.profiles.active=prod
+#   2) 环境变量 SPRING_PROFILES_ACTIVE=prod
+#   3) docker-compose.yml 里已经写好了 SPRING_PROFILES_ACTIVE=prod
+#
+# 两类变量的处理方式刻意不同：
+#   * 数据库 / Redis / JWT 密钥 —— **不写默认值**。少配一个应用就启动失败并明确指出缺哪个，
+#     总比带着一个「示例口令」悄悄跑在生产上强；
+#   * OSS / 微信支付 / 百度地图 —— 给空默认。这些是可选外部服务
+#     （图片现在存本地磁盘、支付走模拟支付），不配也应该能起，
+#     只是对应功能不可用，不该因为没接第三方就让整个服务起不来。
+# 完整变量清单见 README.md 的「环境变量清单」。
+# ============================================================
+
+sky:
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    host: ${MYSQL_HOST}
+    port: ${MYSQL_PORT}
+    database: ${MYSQL_DATABASE}
+    username: ${MYSQL_USERNAME}
+    password: ${MYSQL_PASSWORD}
+
+  redis:
+    host: ${REDIS_HOST}
+    port: ${REDIS_PORT}
+    password: ${REDIS_PASSWORD}
+    # 生产单独用一个库，别和开发的数据混在一起
+    database: ${REDIS_DATABASE:0}
+
+  jwt:
+    admin-secret-key: ${SKY_JWT_ADMIN_SECRET}
+    admin-ttl: ${SKY_JWT_ADMIN_TTL:7200000}
+    admin-token-name: token
+    user-secret-key: ${SKY_JWT_USER_SECRET}
+    user-ttl: ${SKY_JWT_USER_TTL:7200000}
+    user-token-name: authentication
+
+  alioss:
+    endpoint: ${OSS_ENDPOINT:}
+    access-key-id: ${OSS_ACCESS_KEY_ID:}
+    access-key-secret: ${OSS_ACCESS_KEY_SECRET:}
+    bucket-name: ${OSS_BUCKET_NAME:}
+
+  local-file:
+    # 生产建议挂到数据卷上，容器重建时图片不丢
+    base-dir: ${LOCAL_FILE_BASE_DIR:/data/uploads/}
+    url-prefix: ${LOCAL_FILE_URL_PREFIX:/uploads/}
+
+  # 注意 appit 是历史拼写，application.yml 里读的就是这个 key，别改成 appid
+  wechat:
+    appit: ${WECHAT_APPID:}
+    secret: ${WECHAT_SECRET:}
+    mchid: ${WECHAT_MCHID:}
+    mchSerialNo: ${WECHAT_MCH_SERIAL_NO:}
+    privateKeyFilePath: ${WECHAT_PRIVATE_KEY_PATH:}
+    apiV3Key: ${WECHAT_API_V3_KEY:}
+    weChatPayCertFilePath: ${WECHAT_PAY_CERT_PATH:}
+    notifyUrl: ${WECHAT_NOTIFY_URL:}
+    refundNotifyUrl: ${WECHAT_REFUND_NOTIFY_URL:}
+
+  shop:
+    address: ${SHOP_ADDRESS:北京市海淀区上地十街10号}
+
+  baidu:
+    ak: ${BAIDU_MAP_AK:}
+
+# 生产日志收一收：mapper 层的 debug 会把每次查询的 SQL 和参数都打出来，
+# 既吵又容易把用户手机号之类的信息写进日志文件
+logging:
+  level:
+    com:
+      sky:
+        mapper: info
+        service: info
+        controller: info
+    root: info

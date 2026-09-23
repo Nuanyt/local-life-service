@@ -1,0 +1,54 @@
+# ============================================================
+# 本地开发配置模板
+#
+# 用法：
+#   cp application-dev.yml.example application-dev.yml
+# 然后按需填写。真实的 application-dev.yml 已被 .gitignore 忽略，
+# **不要**把它提交进仓库（之前就是这么泄露的）。
+#
+# 说明：不建这个文件也能跑起来 —— application.yml 里已经给了
+# 本地 MySQL(root/change_me_db_password)、Redis(change_me_db_password/db10) 的默认值。
+# 这份模板主要是给「需要接真实 OSS / 微信支付」的场景用的。
+#
+# 所有值都写成 ${环境变量:默认值} 的形式：既方便本地直接跑，
+# 也方便用环境变量临时覆盖，不用改文件。
+# ============================================================
+
+sky:
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    host: ${MYSQL_HOST:localhost}
+    port: ${MYSQL_PORT:3306}
+    database: ${MYSQL_DATABASE:sky_take_out}
+    username: ${MYSQL_USERNAME:root}
+    password: ${MYSQL_PASSWORD:change_me_db_password}
+
+  redis:
+    host: ${REDIS_HOST:localhost}
+    port: ${REDIS_PORT:6379}
+    password: ${REDIS_PASSWORD:change_me_db_password}
+    database: ${REDIS_DATABASE:10}
+
+  alioss:
+    endpoint: ${OSS_ENDPOINT:your-endpoint}
+    access-key-id: ${OSS_ACCESS_KEY_ID:your-access-key-id}
+    access-key-secret: ${OSS_ACCESS_KEY_SECRET:your-access-key-secret}
+    bucket-name: ${OSS_BUCKET_NAME:your-bucket}
+
+  # 图片实际保存在本机磁盘（原来的 OSS bucket 已不可用），
+  # 这里改成自己的目录即可
+  local-file:
+    base-dir: ${LOCAL_FILE_BASE_DIR:./uploads/}
+    url-prefix: ${LOCAL_FILE_URL_PREFIX:/uploads/}
+
+  # 注意 appit 是历史拼写，application.yml 里读的就是这个 key，别改成 appid
+  wechat:
+    appit: ${WECHAT_APPID:your-appid}
+    secret: ${WECHAT_SECRET:your-secret}
+    mchid: ${WECHAT_MCHID:your-mchid}
+    mchSerialNo: ${WECHAT_MCH_SERIAL_NO:your-serial-no}
+    privateKeyFilePath: ${WECHAT_PRIVATE_KEY_PATH:}
+    apiV3Key: ${WECHAT_API_V3_KEY:your-api-v3-key}
+    weChatPayCertFilePath: ${WECHAT_PAY_CERT_PATH:}
+    notifyUrl: ${WECHAT_NOTIFY_URL:http://localhost:8080/notify/paySuccess}
+    refundNotifyUrl: ${WECHAT_REFUND_NOTIFY_URL:http://localhost:8080/notify/refundSuccess}
