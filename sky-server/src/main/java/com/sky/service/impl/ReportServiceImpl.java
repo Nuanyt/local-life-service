@@ -14,6 +14,7 @@ import org.apache.poi.xssf.usermodel.XSSFRow;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
@@ -49,12 +50,26 @@ public class ReportServiceImpl implements ReportService {
     private StringRedisTemplate stringRedisTemplate;
 
     /**
+     * 报表缓存用 redisTemplate（Jackson 序列化），存的是报表 VO 对象而不是字符串
+     */
+    @Autowired
+    private RedisTemplate<String, Object> redisTemplate;
+
+    /**
      * 访问统计 Key 里的日期格式，与拦截器写入时保持一致
      */
     private static final DateTimeFormatter STATS_DAY_FMT = DateTimeFormatter.ofPattern("yyyyMMdd");
 
     //统计指定时间区间内的营业额数据
     public TurnoverReportVO getTurnoverStatistics(LocalDate begin,LocalDate end){
+        //日期区间定下来结果就是确定的，先看缓存——注意 key 要在改 begin 之前拼好
+        String cacheKey = RedisConstant.REPORT_CACHE_PREFIX + "turnover:" + begin + ":" + end;
+        TurnoverReportVO cached = (TurnoverReportVO) redisTemplate.opsForValue().get(cacheKey);
+        if (cached != null) {
+            log.info("营业额报表命中缓存：{}", cacheKey);
+            return cached;
+        }
+
         //当前集合用于存放从begin到end范围内的每天的日期
         List<LocalDate> dateList = new ArrayList<>();
         dateList.add(begin);
@@ -81,16 +96,25 @@ public class ReportServiceImpl implements ReportService {
             turnover = turnover == null ? 0.0:turnover;
             turnoverList.add(turnover);
         }
-        //封装返回结果
-        return TurnoverReportVO
+        //封装返回结果，顺便写进缓存
+        TurnoverReportVO vo = TurnoverReportVO
                 .builder()
                 .dateList(StringUtils.join(dateList,","))
                 .turnoverList(StringUtils.join(turnoverList,","))
                 .build();
+        redisTemplate.opsForValue().set(cacheKey, vo, RedisConstant.REPORT_CACHE_TTL);
+        return vo;
     }
 
     @Override
     public UserReportVO getUserStatistics(LocalDate begin, LocalDate end) {
+        String cacheKey = RedisConstant.REPORT_CACHE_PREFIX + "user:" + begin + ":" + end;
+        UserReportVO cached = (UserReportVO) redisTemplate.opsForValue().get(cacheKey);
+        if (cached != null) {
+            log.info("用户报表命中缓存：{}", cacheKey);
+            return cached;
+        }
+
         //存放从begin到end之间的每天对应的日期
         List<LocalDate> dateList = new ArrayList<>();
         dateList.add(begin);
@@ -118,11 +142,13 @@ public class ReportServiceImpl implements ReportService {
             totalUserList.add(totalUser);
         }
 
-        return UserReportVO.builder()
+        UserReportVO vo = UserReportVO.builder()
                 .dateList(StringUtils.join(dateList,","))
                 .newUserList(StringUtils.join(newUserList,","))
                 .totalUserList(StringUtils.join(totalUserList,","))
                 .build();
+        redisTemplate.opsForValue().set(cacheKey, vo, RedisConstant.REPORT_CACHE_TTL);
+        return vo;
     }
 
     /**
@@ -145,6 +171,13 @@ public class ReportServiceImpl implements ReportService {
      * @return
      */
     public OrderReportVO getOrderStatistics(LocalDate begin, LocalDate end){
+        String cacheKey = RedisConstant.REPORT_CACHE_PREFIX + "order:" + begin + ":" + end;
+        OrderReportVO cached = (OrderReportVO) redisTemplate.opsForValue().get(cacheKey);
+        if (cached != null) {
+            log.info("订单报表命中缓存：{}", cacheKey);
+            return cached;
+        }
+
         // 存放从begin到嗯对之间的每天对应的日期
         List<LocalDate> dateList = new ArrayList<>();
         dateList.add(begin);
@@ -181,7 +214,7 @@ public class ReportServiceImpl implements ReportService {
         if(totalOrderCount != 0){ // 订单总数不为零才进行计算完成率
             orderCompletionRate = validOrderCount.doubleValue() / totalOrderCount;
         }
-        return OrderReportVO.builder()
+        OrderReportVO vo = OrderReportVO.builder()
                 .dateList(StringUtils.join(dateList, ","))
                 .orderCountList(StringUtils.join(orderCountList, ","))
                 .validOrderCountList(StringUtils.join(validOrderCountList, ","))
@@ -189,7 +222,8 @@ public class ReportServiceImpl implements ReportService {
                 .validOrderCount(validOrderCount)
                 .orderCompletionRate(orderCompletionRate)
                 .build();
-
+        redisTemplate.opsForValue().set(cacheKey, vo, RedisConstant.REPORT_CACHE_TTL);
+        return vo;
     }
 
     /**

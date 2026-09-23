@@ -49,6 +49,19 @@ public interface OrderService {
     PageResult pageQuery4User(int page, int pageSize, Integer status);
 
     /**
+     * 用户端订单列表：游标分页（深分页优化）
+     * <p>
+     * 不传 page 时前端走这里：首页不传游标，之后每页把上一页最后一条的订单 id 带上。
+     * 只传 id 而不是「时间 + id」，是因为接口返回的时间只精确到分钟，
+     * 拿回来当游标会与库里的秒级时间错位，翻页就断了
+     *
+     * @param lastId   上一页最后一条的订单id，首页传 null
+     * @param pageSize 每页条数
+     * @param status   订单状态，可为 null
+     */
+    PageResult pageQuery4UserByCursor(Long lastId, int pageSize, Integer status);
+
+    /**
      * 查询订单详情
      * @param id
      * @return

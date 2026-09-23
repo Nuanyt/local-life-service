@@ -77,9 +77,13 @@ public class OrderController {
      */
     @GetMapping("/historyOrders")
     @ApiOperation("历史订单查询")
-    public Result<PageResult> page(int page, int pageSize, Integer status) {
-        PageResult pageResult = orderService.pageQuery4User(page, pageSize, status);
-        return Result.success(pageResult);
+    public Result<PageResult> page(Integer page, int pageSize, Integer status, Long lastId) {
+        // 传了 page 就是老的 offset 分页（老前端不用改）；
+        // 不传 page 走游标分页：首页不传游标，之后每页把上一页最后一条的订单id 当 lastId 带上
+        if (page == null) {
+            return Result.success(orderService.pageQuery4UserByCursor(lastId, pageSize, status));
+        }
+        return Result.success(orderService.pageQuery4User(page, pageSize, status));
     }
 
     /**

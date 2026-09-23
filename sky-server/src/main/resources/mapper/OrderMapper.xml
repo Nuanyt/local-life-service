@@ -88,4 +88,22 @@
         group by od.dish_id
         order by sales desc
     </select>
+    <!-- 游标分页：用 (order_time, id) 做游标往下翻，避免 LIMIT offset 越翻越慢 -->
+    <select id="pageQueryByCursor" resultType="com.sky.entity.Orders">
+        select * from orders
+        <where>
+            <if test="userId != null">
+                and user_id = #{userId}
+            </if>
+            <if test="status != null">
+                and status = #{status}
+            </if>
+            <if test="lastTime != null">
+                <!-- 严格小于上一页最后一条：同一时间有多单时用 id 再分一次，保证翻页不重不漏 -->
+                and (order_time &lt; #{lastTime} or (order_time = #{lastTime} and id &lt; #{lastId}))
+            </if>
+        </where>
+        order by order_time desc, id desc
+        limit #{pageSize}
+    </select>
 </mapper>

@@ -348,6 +348,23 @@ public class RedisConstant {
      */
     public static final String RATE_LIMIT_PREFIX = "rate:limit:";
 
+    /* ==================== 报表缓存 ==================== */
+
+    /**
+     * 报表结果的缓存 Key 前缀，完整 Key 形如 report:cache:turnover:2026-09-01:2026-09-30
+     * <p>
+     * 报表是典型的「读多写少」：日期区间定下来，结果就是确定的。
+     * 但后端每次都要按天循环查库（查 30 天就得跑 30 次聚合查询），缓存一层能把这些重复计算全挡掉
+     */
+    public static final String REPORT_CACHE_PREFIX = "report:cache:";
+
+    /**
+     * 报表缓存的有效期
+     * <p>
+     * 取 5 分钟：今天的报表会随新订单变化，但没必要为了实时性把库打死；历史日期的报表本就是不变的
+     */
+    public static final Duration REPORT_CACHE_TTL = Duration.ofMinutes(5);
+
     /* ==================== 过期时间 ==================== */
 
     /**
