@@ -299,6 +299,33 @@ public class RedisConstant {
      */
     public static final Duration STATS_KEEP_TTL = Duration.ofDays(90);
 
+    /* ==================== 定时任务分布式锁 ==================== */
+
+    /**
+     * 定时任务分布式锁的 Key 前缀，完整 Key 形如 lock:task:order:timeout
+     * <p>
+     * 多实例部署时 {@code @Scheduled} 在**每个实例上都会触发**，同一个任务会被重复执行：
+     * 超时订单被两个实例各扫一遍、销量榜被算两遍。用同一把锁把任务体串起来，
+     * 只有一个实例真正干活，其余实例抢不到锁直接跳过
+     */
+    public static final String LOCK_TASK_PREFIX = "lock:task:";
+
+    /**
+     * 任务锁的持有时间，**按任务各自的周期取值，且必须略小于周期**
+     * <p>
+     * ⚠️ 关键：这类任务只跑几毫秒，所以**不能在任务跑完之后主动解锁**。
+     * 实测两个实例同时触发时，先到的实例 5ms 就跑完并释放了锁，后到的实例晚 7ms 才抢，
+     * 那时锁已经没了 —— 两个实例照样各执行一遍，锁等于白加。
+     * 正确做法是让锁把**整个周期**占住：同周期的第二个实例一定抢不到，
+     * 而下一个周期开始时锁已自动过期，不影响正常执行。
+     * 取值比周期短一点，是为了给「上一轮的锁过期」留出余量
+     */
+    public static final long TASK_LEASE_SECONDS_1MIN = 55L;
+
+    public static final long TASK_LEASE_SECONDS_5MIN = 280L;
+
+    public static final long TASK_LEASE_SECONDS_DAILY = 1800L;
+
     /* ==================== 过期时间 ==================== */
 
     /**
