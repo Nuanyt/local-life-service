@@ -326,6 +326,18 @@ public class RedisConstant {
 
     public static final long TASK_LEASE_SECONDS_DAILY = 1800L;
 
+    /* ==================== 消息通知（WebSocket 集群广播） ==================== */
+
+    /**
+     * 通知消息的 Redis 频道名
+     * <p>
+     * 单机时，产生订单的节点直接把消息推给连着自己的客户端就够了；一旦多实例部署，
+     * 商家端可能连在 A 节点、订单却在 B 节点产生，B 节点手里没有这条会话，消息就丢了。
+     * 所以改成「先发频道、各节点订阅后再推自己的会话」：每个节点都订阅这个频道，
+     * 谁产生消息都发到这里，各节点收到后各自推给自己连着的客户端
+     */
+    public static final String NOTIFY_CHANNEL = "notify:channel";
+
     /* ==================== 过期时间 ==================== */
 
     /**

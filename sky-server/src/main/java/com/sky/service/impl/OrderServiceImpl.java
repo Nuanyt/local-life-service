@@ -29,7 +29,7 @@ import com.sky.vo.OrderPaymentVO;
 import com.sky.vo.OrderStatisticsVO;
 import com.sky.vo.OrderSubmitVO;
 import com.sky.vo.OrderVO;
-import com.sky.websocket.WebSocketServer;
+import com.sky.service.NotifyService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -67,7 +67,7 @@ public class OrderServiceImpl implements OrderService {
     @Autowired
     private WeChatPayUtil weChatPayUtil;
     @Autowired
-    private WebSocketServer webSocketServer;
+    private NotifyService notifyService;
     @Autowired
     private RedisIdWorker redisIdWorker;
     @Autowired
@@ -293,7 +293,8 @@ public class OrderServiceImpl implements OrderService {
         map.put("orderNumber", ordersDB.getNumber());
         map.put("content", "订单号：" + ordersDB.getNumber());
         String json = JSON.toJSONString(map);
-        webSocketServer.sendToAllClient(json);
+        // 走 Redis 频道广播：本节点和其它节点的商家端都能收到
+        notifyService.sendToAllClient(json);
 
         return vo;
     }
@@ -330,7 +331,7 @@ public class OrderServiceImpl implements OrderService {
         map.put("content","订单号：" + outTradeNo);
 
         String json = JSON.toJSONString(map);
-        webSocketServer.sendToAllClient(json);
+        notifyService.sendToAllClient(json);
     }
 
     /**
@@ -684,6 +685,6 @@ public class OrderServiceImpl implements OrderService {
         map.put("type", 2);// 1代表来单提醒，2代表用户催单
         map.put("orderId", id);
         map.put("content", "订单号：" + orders.getNumber());
-        webSocketServer.sendToAllClient(JSON.toJSONString(map));
+        notifyService.sendToAllClient(JSON.toJSONString(map));
     }
 }

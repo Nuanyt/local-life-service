@@ -65,9 +65,12 @@ public class WebSocketServer extends TextWebSocketHandler {
     }
 
     /**
-     * 群发消息
+     * 把消息推给「本节点」连着的所有客户端
      * <p>
-     * 商家端的「待接单」「催单」提醒就是通过它推出去的
+     * 它已经不是业务侧的入口了：业务代码统一调
+     * {@link com.sky.service.NotifyService#sendToAllClient}，由那条路把消息发到 Redis 频道，
+     * 各节点订阅到之后再回到这里，推自己连着的会话（见 {@code RedisListenerConfiguration}）。
+     * 这样多实例部署时，商家端连在 A 节点、订单却在 B 节点产生，也能收到提醒
      *
      * @param message
      */
