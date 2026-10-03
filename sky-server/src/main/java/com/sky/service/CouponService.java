@@ -76,4 +76,14 @@ public interface CouponService {
      * @return
      */
     List<UserCouponVO> listMine();
+
+    /**
+     * 把到期了的启用中优惠券置为「已结束」
+     * <p>
+     * 由定时任务每分钟调用一次；同时管理端查询列表前也会先调一次做兜底，
+     * 这样即使定时任务还没跑到（刚改完数据、刚重启），页面看到的状态也是对的
+     *
+     * @return 本次被置为已结束的优惠券数量
+     */
+    int finishExpiredCoupons();
 }

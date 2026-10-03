@@ -58,7 +58,11 @@ public class CouponServiceImpl implements CouponService {
         //新券的可领数量等于发行总量
         coupon.setStock(couponDTO.getTotal());
         if (coupon.getStatus() == null) {
-            coupon.setStatus(StatusConstant.ENABLE);
+            //结束时间已经被填成过去时，直接存成「已结束」，
+            //否则会出现「建出来就是启用中，但谁都领不到」的券
+            coupon.setStatus(isExpired(couponDTO.getEndTime())
+                    ? CouponConstant.TEMPLATE_STATUS_FINISHED
+                    : StatusConstant.ENABLE);
         }
         couponMapper.insert(coupon);
     }
@@ -71,6 +75,10 @@ public class CouponServiceImpl implements CouponService {
      */
     @Override
     public PageResult pageQuery(CouponPageQueryDTO couponPageQueryDTO) {
+        //先结算一次到期券再查：定时任务是每分钟跑一次，
+        //万一管理员刚好卡在两次执行之间打开页面，这里也能看到正确的「已结束」
+        finishExpiredCoupons();
+
         PageHelper.startPage(couponPageQueryDTO.getPage(), couponPageQueryDTO.getPageSize());
         Page<Coupon> page = couponMapper.pageQuery(couponPageQueryDTO);
         return new PageResult(page.getTotal(), page.getResult());
@@ -103,17 +111,38 @@ public class CouponServiceImpl implements CouponService {
     public void update(CouponDTO couponDTO) {
         Coupon coupon = new Coupon();
         BeanUtils.copyProperties(couponDTO, coupon);
+
+        //已结束的券被管理员延期到未来时，自动恢复成启用中。
+        //不这么做的话，管理员明明把截止时间改到了明天，券却还停在「已结束」，
+        //用户永远领不到，看起来像没保存成功
+        Coupon old = couponMapper.selectById(couponDTO.getId());
+        if (old != null
+                && CouponConstant.TEMPLATE_STATUS_FINISHED.equals(old.getStatus())
+                && !isExpired(couponDTO.getEndTime())) {
+            coupon.setStatus(StatusConstant.ENABLE);
+        }
+
         couponMapper.updateById(coupon);
     }
 
     /**
      * 管理端：启用或停用优惠券
+     * <p>
+     * 「已结束」的券不给直接启用：它的截止时间已经过去了，启用只是让页面好看，
+     * 用户那边照样领不到（领券中心按有效期过滤）。要继续投放应该走修改流程，
+     * 把截止时间改到未来，修改时会自动恢复成启用中
      *
      * @param status
      * @param id
      */
     @Override
     public void startOrStop(Integer status, Long id) {
+        if (StatusConstant.ENABLE.equals(status)) {
+            Coupon coupon = couponMapper.selectById(id);
+            if (coupon != null && CouponConstant.TEMPLATE_STATUS_FINISHED.equals(coupon.getStatus())) {
+                throw new CouponBusinessException(MessageConstant.COUPON_ALREADY_FINISHED);
+            }
+        }
         Coupon coupon = Coupon.builder()
                 .id(id)
                 .status(status)
@@ -311,5 +340,27 @@ public class CouponServiceImpl implements CouponService {
             return CouponConstant.STATUS_EXPIRED;
         }
         return userCoupon.getStatus();
+    }
+
+    /**
+     * 把到期了的启用中优惠券置为「已结束」
+     *
+     * @return 本次被置为已结束的优惠券数量
+     */
+    @Override
+    public int finishExpiredCoupons() {
+        return couponMapper.finishExpired(LocalDateTime.now());
+    }
+
+    /**
+     * 判断结束时间是否已经过去
+     * <p>
+     * 没填结束时间（null）表示长期有效，一律按「没过期」处理
+     *
+     * @param endTime 结束时间
+     * @return true 表示已过期
+     */
+    private boolean isExpired(LocalDateTime endTime) {
+        return endTime != null && endTime.isBefore(LocalDateTime.now());
     }
 }

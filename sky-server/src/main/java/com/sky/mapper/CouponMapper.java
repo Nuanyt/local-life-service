@@ -39,4 +39,16 @@ public interface CouponMapper extends BaseMapper<Coupon> {
      * @return 影响行数
      */
     int deductStock(Long id);
+
+    /**
+     * 把到期了的启用中优惠券置为「已结束」
+     * <p>
+     * where 里带上 status = 1，只动还处于启用中的券：
+     * 管理员手动停用过的券（status = 0）到点后仍然是停用，不能被这里改掉；
+     * 没设结束时间（end_time 为 null）的长期券同样不满足条件
+     *
+     * @param now 当前时间
+     * @return 影响行数
+     */
+    int finishExpired(@Param("now") LocalDateTime now);
 }

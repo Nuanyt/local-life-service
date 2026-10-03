@@ -49,6 +49,7 @@ public class MessageConstant {
     public static final String COUPON_OUT_OF_STOCK = "优惠券已被领完";
     public static final String COUPON_ON_SALE = "启用中的优惠券不能删除";
     public static final String COUPON_BE_RELATED_BY_USER = "已有用户领取该优惠券，不能删除";
+    public static final String COUPON_ALREADY_FINISHED = "优惠券已结束，如需继续投放请先把截止时间改到未来";
     public static final String SECKILL_ACTIVITY_NOT_FOUND = "秒杀活动不存在";
     public static final String SECKILL_DISH_EMPTY = "请至少选择一道参与秒杀的菜品";
     public static final String SECKILL_STOCK_INVALID = "秒杀库存必须是大于0的整数";

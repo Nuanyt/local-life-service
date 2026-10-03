@@ -33,4 +33,18 @@
         where id = #{id} and stock &gt; 0
     </update>
 
+    <!--
+      到期自动结束：只处理「启用中 + 設了结束时间 + 已经过期」的券。
+      status = 2 就是页面上的「已结束」，之后这张券会自动从领券中心消失、也领不到了。
+      update_time 一起更新，列表里的「操作时间」列才会显示这次自动结束的时间
+    -->
+    <update id="finishExpired">
+        update coupon
+        set status = 2,
+            update_time = #{now}
+        where status = 1
+          and end_time is not null
+          and end_time &lt; #{now}
+    </update>
+
 </mapper>
