@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="com.sky.mapper.ReviewMapper">
+
+    <!--
+      评价列表。
+      评分不在 review 上，在 review_dish 明细里，所以这里用子查询现算平均分和菜品数：
+      - avgScore 给列表显示星级用
+      - dishCount 告诉前端"这次给几道菜打了分"
+      liked 这个别名故意写成 count(*)：MyBatis 会用 getBoolean() 读这一列，
+      MySQL 驱动对 0/1 会正确转成 false/true，省得回 Java 里再转换一次
+    -->
+    <select id="pageQueryReview" resultType="com.sky.vo.ReviewVO">
+        select r.id,
+               r.order_id    orderId,
+               o.number      orderNumber,
+               r.user_id     userId,
+               r.content,
+               r.images,
+               r.create_time createTime,
+               (select count(*) from review_like rl where rl.review_id = r.id) likeCount,
+               (select count(*) from review_like rl
+                 where rl.review_id = r.id and rl.user_id = #{currentUserId}) liked,
+               (select group_concat(od.name separator '、') from order_detail od
+                 where od.order_id = r.order_id) dishNames,
+               (select count(*) from review_dish rd where rd.review_id = r.id) dishCount,
+               (select round(avg(rd.score), 1) from review_dish rd where rd.review_id = r.id) avgScore
+        from review r
+        left join orders o on o.id = r.order_id
+        <where>
+            r.status = 1
+            <if test="userId != null">
+                and r.user_id = #{userId}
+            </if>
+            <if test="orderId != null">
+                and r.order_id = #{orderId}
+            </if>
+            <!-- 商家端可以按订单号搜 -->
+            <if test="orderNumber != null and orderNumber != ''">
+                and o.number like concat('%', #{orderNumber}, '%')
+            </if>
+        </where>
+        order by r.create_time desc, r.id desc
+    </select>
+
+    <!-- 待评价订单：已完成、但还没有评价记录 -->
+    <select id="pageQueryPendingOrder" resultType="com.sky.vo.PendingReviewVO">
+        select o.id          orderId,
+               o.number      number,
+               o.order_time  orderTime,
+               o.amount      amount,
+               (select group_concat(od.name separator '、') from order_detail od
+                 where od.order_id = o.id) dishNames,
+               (select od.image from order_detail od
+                 where od.order_id = o.id order by od.id limit 1) dishImage
+        from orders o
+        where o.user_id = #{userId}
+          and o.status = 5
+          and not exists (select 1 from review r where r.order_id = o.id)
+        order by o.order_time desc, o.id desc
+    </select>
+
+    <!--
+      评价汇总。
+      count(distinct r.id) 而不是 count(*)：一次评价会有多条菜品明细，join 出来是多行，
+      评价总数要按订单去重；菜品评分条数才是 join 后的行数。
+      left join 是为了「只填了整单评价、一道菜都没打分的极端情况」也能算进去
+    -->
+    <select id="selectStatistics" resultType="com.sky.vo.ReviewStatisticsVO">
+        select count(distinct r.id)               reviewCount,
+               count(rd.id)                       dishReviewCount,
+               ifnull(round(avg(rd.score), 1), 0) avgScore
+        from review r
+                 left join review_dish rd on rd.review_id = r.id
+        where r.status = 1
+    </select>
+
+    <!-- 星级分布：1~5 分各有多少条 -->
+    <select id="selectScoreDistribution" resultType="com.sky.vo.ScoreDistributionVO">
+        select rd.score score, count(*) count
+        from review_dish rd, review r
+        where rd.review_id = r.id
+          and r.status = 1
+        group by rd.score
+        order by rd.score desc
+    </select>
+
+</mapper>

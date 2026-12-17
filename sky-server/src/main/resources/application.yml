@@ -1,0 +1,90 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  profiles:
+    active: dev
+  main:
+    allow-circular-references: true
+  datasource:
+    druid:
+      driver-class-name: ${sky.datasource.driver-class-name}
+      url: jdbc:mysql://${sky.datasource.host}:${sky.datasource.port}/${sky.datasource.database}?serverTimezone=Asia/Shanghai&useUnicode=true&characterEncoding=utf-8&zeroDateTimeBehavior=convertToNull&useSSL=false&allowPublicKeyRetrieval=true
+      username: ${sky.datasource.username}
+      password: ${sky.datasource.password}
+  redis:
+    host: ${sky.redis.host}
+    port: ${sky.redis.port}
+    password: ${sky.redis.password}
+    database: ${sky.redis.database}
+  # 上传限制。默认只有 1MB，手机拍的评价图片基本都会超，
+  # 而且超了会直接从容器层抛出，业务代码里的校验根本没机会执行
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 10MB
+
+# MyBatis-Plus 配置，注意配置前缀为 mybatis-plus，与原生 mybatis 前缀不通用
+mybatis-plus:
+  #mapper配置文件
+  mapper-locations: classpath:mapper/*.xml
+  type-aliases-package: com.sky.entity
+  configuration:
+    #开启驼峰命名
+    map-underscore-to-camel-case: true
+  global-config:
+    #关闭控制台 mybatis-plus 的 banner 输出
+    banner: false
+
+logging:
+  level:
+    com:
+      sky:
+        mapper: debug
+        service: info
+        controller: info
+
+sky:
+  jwt:
+    # 签名密钥改成环境变量注入，默认值只留给本地开发用，生产必须覆盖
+    # ⚠️ 这两个密钥原先是以明文提交进仓库的（属于已泄露），务必在部署前换成新值
+    admin-secret-key: ${SKY_JWT_ADMIN_SECRET:change_me_jwt_admin}
+    # 设置jwt过期时间(毫秒值)  令牌token2小时后失效
+    admin-ttl: ${SKY_JWT_ADMIN_TTL:7200000}
+    # 设置前端传递过来的令牌名称
+    admin-token-name: token
+    user-secret-key: ${SKY_JWT_USER_SECRET:change_me_jwt_user}
+    user-ttl: ${SKY_JWT_USER_TTL:7200000}
+    user-token-name: authentication
+
+
+  alioss:
+    endpoint: ${sky.alioss.endpoint}
+    access-key-id: ${sky.alioss.access-key-id}
+    access-key-secret: ${sky.alioss.access-key-secret}
+    bucket-name: ${sky.alioss.bucket-name}
+
+  # 本地文件存储配置：原阿里云OSS的bucket已不存在，图片改为保存到本机磁盘
+  local-file:
+    # 文件存储的根目录
+    base-dir: ${sky.local-file.base-dir}
+    # 文件访问的路径前缀
+    url-prefix: ${sky.local-file.url-prefix}
+
+
+  wechat:
+    appid: ${sky.wechat.appit}
+    secret: ${sky.wechat.secret}
+    mchid: ${sky.wechat.mchid}
+    mchSerialNo: ${sky.wechat.mchSerialNo}
+    privateKeyFilePath: ${sky.wechat.privateKeyFilePath}
+    apiV3Key: ${sky.wechat.apiV3Key}
+    weChatPayCertFilePath: ${sky.wechat.weChatPayCertFilePath}
+    notifyUrl: ${sky.wechat.notifyUrl}
+    refundNotifyUrl: ${sky.wechat.refundNotifyUrl}
+  shop:
+    address: 北京市海淀区上地十街10号
+  baidu:
+    ak: your-ak
+
+
